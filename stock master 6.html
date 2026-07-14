@@ -1,0 +1,1918 @@
+<!DOCTYPE html>
+<html lang="hi" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Stock Master - अपनी दुकान का स्मार्ट मैनेजर</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        primary: {
+                            50: '#f0fdf4',
+                            100: '#dcfce7',
+                            500: '#22c55e',
+                            600: '#16a34a',
+                            700: '#15803d',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- FontAwesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@300;400;500;600;700&family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            font-family: 'Mukta', 'Poppins', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+        /* Custom scrollbar for desktop */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        .dark ::-webkit-scrollbar-thumb {
+            background: #475569;
+        }
+
+        /* MASTER PRINT RULES - Ensures ONLY the invoice is printed cleanly without UI clutter */
+        @media print {
+            body * {
+                visibility: hidden;
+            }
+            #modal-backdrop, #modal-backdrop * {
+                visibility: visible;
+            }
+            #modal-invoice {
+                visibility: visible;
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 100%;
+                background-color: white !important;
+                color: black !important;
+                box-shadow: none !important;
+                border: none !important;
+            }
+            /* Dark-mode reversal for clear paper print */
+            #modal-invoice, #invoice-bill-content, #invoice-bill-content * {
+                background-color: white !important;
+                color: black !important;
+            }
+            .no-print {
+                display: none !important;
+            }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 dark:bg-slate-900 dark:text-slate-100 min-h-screen transition-colors duration-200 pb-20 md:pb-0 md:pl-64">
+
+    <!-- ================== OFFLINE OVERLAY (No Internet Warning) ================== -->
+    <div id="offline-overlay" class="fixed inset-0 z-[9999] bg-slate-900/95 backdrop-blur-md flex flex-col items-center justify-center hidden text-center px-4 transition-all duration-300">
+        <div class="bg-white dark:bg-slate-800 p-8 rounded-3xl shadow-2xl max-w-md w-full border border-red-500/30 transform scale-100">
+            <div class="w-24 h-24 bg-red-100 dark:bg-red-900/50 rounded-full flex items-center justify-center mx-auto mb-6 relative animate-pulse">
+                <i class="fa-solid fa-wifi text-4xl text-red-500"></i>
+                <div class="absolute w-28 h-2 rounded-full bg-red-500/80 rotate-45"></div>
+            </div>
+            <h2 class="text-3xl font-black text-slate-800 dark:text-white mb-3 tracking-tight">नो इंटरनेट कनेक्शन!</h2>
+            <p class="text-sm text-slate-500 dark:text-slate-400 mb-6 font-medium leading-relaxed">
+                यह ऐप केवल इंटरनेट के साथ काम करता है।<br>
+                <span class="text-red-500 font-bold text-base mt-2 inline-block">Please turn on your data or Wi-Fi.</span><br>
+                (कृपया अपना मोबाइल डेटा या वाई-फाई चालू करें)
+            </p>
+            <div class="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-red-50 dark:bg-red-900/30 border border-red-100 dark:border-red-800/50 rounded-full text-sm font-bold text-red-600 dark:text-red-400">
+                <span class="w-2.5 h-2.5 rounded-full bg-red-500 animate-ping"></span>
+                ऑफ़लाइन मोड (Offline)
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification System -->
+    <div id="toast-container" class="fixed top-4 right-4 z-[9000] flex flex-col gap-2 max-w-sm w-full px-4 md:px-0"></div>
+
+    <!-- Audio Effects Context Simulation -->
+    <script>
+        function playTouchSound() {
+            try {
+                const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(600, ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(150, ctx.currentTime + 0.1);
+                gain.gain.setValueAtTime(0.05, ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.1);
+                osc.start(ctx.currentTime);
+                osc.stop(ctx.currentTime + 0.1);
+            } catch (e) {}
+        }
+    </script>
+
+    <!-- ================== LOGIN SCREEN ================== -->
+    <div id="login-screen" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-100 dark:bg-slate-950 px-4">
+        <div class="bg-white dark:bg-slate-800 p-8 rounded-3xl border border-slate-200 dark:border-slate-700 shadow-2xl w-full max-w-md space-y-6 transform transition-all duration-300">
+            <div class="text-center space-y-2">
+                <div class="w-16 h-16 rounded-2xl bg-green-500 flex items-center justify-center text-white text-3xl shadow-lg shadow-green-500/30 mx-auto mb-4">
+                    <i class="fa-solid fa-boxes-stacked"></i>
+                </div>
+                <h2 class="text-2xl font-black tracking-tight text-slate-800 dark:text-white">Stock Master लॉगिन</h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400">अपनी दुकान का स्मार्ट मैनेजमेंट शुरू करने के लिए लॉगिन करें</p>
+            </div>
+
+            <form id="login-form" onsubmit="handleLogin(event)" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">यूजरनेम (Username)</label>
+                    <div class="relative">
+                        <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
+                            <i class="fa-solid fa-user text-xs"></i>
+                        </span>
+                        <input type="text" id="login-username" required placeholder="यूजरनेम दर्ज करें" class="w-full pl-9 pr-4 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 focus:outline-none focus:ring-2 focus:ring-green-500 text-slate-800 dark:text-white">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">पासवर्ड (Password)</label>
+                    <div class="relative">
+                        <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
+                            <i class="fa-solid fa-lock text-xs"></i>
+                        </span>
+                        <input type="password" id="login-password" required placeholder="••••••••" class="w-full pl-9 pr-4 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 focus:outline-none focus:ring-2 focus:ring-green-500 text-slate-800 dark:text-white">
+                    </div>
+                </div>
+
+                <button type="submit" onclick="playTouchSound()" class="w-full py-2.5 bg-green-600 hover:bg-green-700 text-white font-bold rounded-xl transition-all shadow-lg shadow-green-500/20 flex items-center justify-center gap-2 text-sm">
+                    <i class="fa-solid fa-right-to-bracket"></i> प्रवेश करें (Login)
+                </button>
+            </form>
+            <div class="text-center space-y-1">
+                <span class="text-[10px] text-slate-400 dark:text-slate-500 bg-slate-50 dark:bg-slate-900/50 px-3 py-1 rounded-full border border-slate-100 dark:border-slate-800 block w-fit mx-auto">एडमिन डिफ़ॉल्ट: admin / admin123</span>
+                <span class="text-[10px] text-slate-400 dark:text-slate-500 bg-slate-50 dark:bg-slate-900/50 px-3 py-1 rounded-full border border-slate-100 dark:border-slate-800 block w-fit mx-auto">स्टाफ डिफ़ॉल्ट: staff / staff123</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================== MAIN APP CONTENT ================== -->
+    <div id="main-app-content" class="hidden">
+        
+        <!-- Navigation Sidebar (Desktop) -->
+        <aside class="fixed top-0 left-0 h-full w-64 bg-white dark:bg-slate-800 border-r border-slate-200 dark:border-slate-700 z-30 hidden md:flex flex-col">
+            <div class="p-5 border-b border-slate-200 dark:border-slate-700 flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-green-500 flex items-center justify-center text-white text-xl shadow-lg shadow-green-500/30">
+                    <i class="fa-solid fa-boxes-stacked"></i>
+                </div>
+                <div>
+                    <h1 class="font-bold text-lg leading-tight text-slate-800 dark:text-white">Stock Master</h1>
+                    <span class="text-xs text-green-600 dark:text-green-400 font-medium">स्मार्ट दुकान मैनेजर</span>
+                </div>
+            </div>
+
+            <!-- Active User Profile Display -->
+            <div class="p-4 mx-4 my-3 rounded-2xl bg-slate-50 dark:bg-slate-900/40 border border-slate-100 dark:border-slate-700/60 flex items-center gap-3">
+                <div id="user-profile-avatar" class="w-10 h-10 rounded-full bg-emerald-500 text-white flex items-center justify-center font-black text-sm uppercase shadow-sm">U</div>
+                <div class="overflow-hidden">
+                    <h4 id="user-profile-name" class="font-extrabold text-xs text-slate-800 dark:text-slate-200 truncate leading-tight">User Name</h4>
+                    <span id="user-profile-role" class="inline-block text-[9px] font-black text-emerald-600 dark:text-emerald-400 uppercase tracking-wide mt-0.5">Role</span>
+                </div>
+            </div>
+
+            <nav class="flex-1 p-4 space-y-1 overflow-y-auto">
+                <button onclick="playTouchSound(); switchTab('dashboard')" id="nav-dashboard" class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all text-left font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700">
+                    <i class="fa-solid fa-chart-pie text-lg"></i> डैशबोर्ड (Dashboard)
+                </button>
+                <button onclick="playTouchSound(); switchTab('products')" id="nav-products" class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all text-left font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700">
+                    <i class="fa-solid fa-box text-lg"></i> उत्पाद (Products)
+                </button>
+                <button onclick="playTouchSound(); switchTab('sales')" id="nav-sales" class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all text-left font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700">
+                    <i class="fa-solid fa-cart-shopping text-lg text-emerald-500"></i> बिक्री दर्ज करें (Sales)
+                </button>
+                <button onclick="playTouchSound(); switchTab('khata')" id="nav-khata" class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all text-left font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700">
+                    <i class="fa-solid fa-book text-lg text-red-500"></i> उधारी खाता (Khata)
+                </button>
+                <button onclick="playTouchSound(); switchTab('reports')" id="nav-reports" class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all text-left font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700">
+                    <i class="fa-solid fa-file-invoice-dollar text-lg text-blue-500"></i> रिपोर्ट्स (Reports)
+                </button>
+                <button onclick="playTouchSound(); switchTab('settings')" id="nav-settings" class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all text-left font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700">
+                    <i class="fa-solid fa-sliders text-lg"></i> सेटिंग्स व सुरक्षा
+                </button>
+            </nav>
+
+            <div class="p-4 border-t border-slate-200 dark:border-slate-700 space-y-2">
+                <!-- Theme Toggle Button -->
+                <button onclick="playTouchSound(); toggleDarkMode()" class="w-full flex items-center justify-between px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-700 text-sm font-medium transition-all">
+                    <span class="flex items-center gap-2">
+                        <i class="fa-solid fa-moon text-indigo-500 dark:text-amber-400" id="theme-icon"></i> 
+                        <span id="theme-text">डार्क मोड चालू करें</span>
+                    </span>
+                    <span class="w-4 h-4 rounded-full bg-slate-400 dark:bg-green-500 block"></span>
+                </button>
+                <!-- Logout Button -->
+                <button onclick="playTouchSound(); handleLogout()" class="w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 transition-all text-left">
+                    <i class="fa-solid fa-right-from-bracket text-md"></i> लॉग आउट (Log Out)
+                </button>
+            </div>
+        </aside>
+
+        <!-- Navigation Bottom Bar (Mobile Screen Only) -->
+        <nav class="fixed bottom-0 left-0 w-full bg-white dark:bg-slate-800 border-t border-slate-200 dark:border-slate-700 z-30 flex justify-around md:hidden py-1 shadow-lg">
+            <button onclick="playTouchSound(); switchTab('dashboard')" id="m-nav-dashboard" class="flex flex-col items-center justify-center flex-1 py-1 text-slate-500 dark:text-slate-400 transition-colors">
+                <i class="fa-solid fa-chart-pie text-lg"></i>
+                <span class="text-[10px] font-medium mt-0.5">डैशबोर्ड</span>
+            </button>
+            <button onclick="playTouchSound(); switchTab('products')" id="m-nav-products" class="flex flex-col items-center justify-center flex-1 py-1 text-slate-500 dark:text-slate-400 transition-colors">
+                <i class="fa-solid fa-box text-lg"></i>
+                <span class="text-[10px] font-medium mt-0.5">उत्पाद</span>
+            </button>
+            <button onclick="playTouchSound(); switchTab('sales')" id="m-nav-sales" class="flex flex-col items-center justify-center flex-1 py-1 text-slate-500 dark:text-slate-400 transition-colors">
+                <i class="fa-solid fa-cart-shopping text-lg"></i>
+                <span class="text-[10px] font-medium mt-0.5">बिक्री</span>
+            </button>
+            <button onclick="playTouchSound(); switchTab('khata')" id="m-nav-khata" class="flex flex-col items-center justify-center flex-1 py-1 text-slate-500 dark:text-slate-400 transition-colors">
+                <i class="fa-solid fa-book text-lg"></i>
+                <span class="text-[10px] font-medium mt-0.5">उधारी</span>
+            </button>
+            <button onclick="playTouchSound(); switchTab('reports')" id="m-nav-reports" class="flex flex-col items-center justify-center flex-1 py-1 text-slate-500 dark:text-slate-400 transition-colors">
+                <i class="fa-solid fa-file-invoice-dollar text-lg"></i>
+                <span class="text-[10px] font-medium mt-0.5">रिपोर्ट्स</span>
+            </button>
+            <button onclick="playTouchSound(); switchTab('settings')" id="m-nav-settings" class="flex flex-col items-center justify-center flex-1 py-1 text-slate-500 dark:text-slate-400 transition-colors">
+                <i class="fa-solid fa-sliders text-lg"></i>
+                <span class="text-[10px] font-medium mt-0.5">सेटिंग्स</span>
+            </button>
+        </nav>
+
+        <!-- Top Navbar Mobile -->
+        <header class="bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 sticky top-0 z-20 px-4 py-3 flex items-center justify-between md:px-8">
+            <div class="flex items-center gap-2 md:hidden">
+                <div class="w-8 h-8 rounded-lg bg-green-500 flex items-center justify-center text-white text-md shadow-md">
+                    <i class="fa-solid fa-boxes-stacked"></i>
+                </div>
+                <div>
+                    <h1 class="font-bold text-sm leading-tight">Stock Master</h1>
+                    <span id="mobile-user-name" class="text-[10px] text-green-600 dark:text-green-400 block font-medium">नाम</span>
+                </div>
+            </div>
+            <div class="hidden md:block">
+                <h2 id="page-title-text" class="text-xl font-bold">डैशबोर्ड (Dashboard)</h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400">स्वागत है! अपनी दुकान के स्टॉक और बिक्री को ट्रैक करें।</p>
+            </div>
+            <div class="flex items-center gap-3">
+                <!-- Theme Toggle for Mobile -->
+                <button onclick="playTouchSound(); toggleDarkMode()" class="p-2 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 rounded-lg text-slate-600 dark:text-slate-300 transition-colors md:hidden">
+                    <i class="fa-solid fa-moon text-md" id="mobile-theme-icon"></i>
+                </button>
+                <!-- Logout for Mobile -->
+                <button onclick="playTouchSound(); handleLogout()" class="p-2 bg-red-50 dark:bg-red-950/20 text-red-500 rounded-lg text-xs md:hidden" title="लॉग आउट">
+                    <i class="fa-solid fa-right-from-bracket"></i>
+                </button>
+                <div class="bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400 px-3 py-1 rounded-full text-xs font-semibold flex items-center gap-1">
+                    <span class="w-2.5 h-2.5 rounded-full bg-green-500 animate-pulse"></span>
+                    <span id="online-status-badge">ऑनलाइन</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- Main Content Wrapper -->
+        <main class="p-4 md:p-8 max-w-7xl mx-auto space-y-6">
+
+            <!-- Low Stock Alert Warning Box -->
+            <div id="low-stock-banner" class="hidden bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/60 rounded-2xl p-4 flex items-start gap-3 shadow-sm mb-4">
+                <div class="text-amber-500 mt-1">
+                    <i class="fa-solid fa-triangle-exclamation text-xl"></i>
+                </div>
+                <div class="flex-1">
+                    <h4 class="font-bold text-amber-800 dark:text-amber-400 text-sm">कम स्टॉक चेतावनी (Low Stock Warning!)</h4>
+                    <p class="text-xs text-amber-700 dark:text-amber-300 mt-0.5">आपके स्टोर में कुछ उत्पादों का स्टॉक काफी कम है। कृपया जल्द ही रिस्टॉक करें।</p>
+                    <button onclick="playTouchSound(); filterLowStock()" class="text-xs text-amber-900 dark:text-amber-400 font-semibold underline mt-1.5 hover:text-amber-700 block">चेतावनी वाले उत्पाद देखें &rarr;</button>
+                </div>
+                <button onclick="playTouchSound(); document.getElementById('low-stock-banner').classList.add('hidden')" class="text-amber-400 hover:text-amber-600 dark:hover:text-amber-200">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <!-- Expiry Warning Banner -->
+            <div id="expiry-warning-banner" class="hidden bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-800/60 rounded-2xl p-4 flex items-start gap-3 shadow-sm mb-4">
+                <div class="text-red-500 mt-1">
+                    <i class="fa-solid fa-clock-rotate-left text-xl"></i>
+                </div>
+                <div class="flex-1">
+                    <h4 class="font-bold text-red-800 dark:text-red-400 text-sm">एक्सपायरी चेतावनी (Expiry Alerts!)</h4>
+                    <p id="expiry-banner-text" class="text-xs text-red-700 dark:text-red-300 mt-0.5">आपके स्टोर में कुछ सामान एक्सपायर हो चुके हैं या जल्द ही होने वाले हैं।</p>
+                    <button onclick="playTouchSound(); filterExpiringSoon()" class="text-xs text-red-900 dark:text-red-400 font-semibold underline mt-1.5 hover:text-red-700 block">एक्सपायर हो रहे उत्पाद देखें &rarr;</button>
+                </div>
+                <button onclick="playTouchSound(); document.getElementById('expiry-warning-banner').classList.add('hidden')" class="text-red-400 hover:text-red-600 dark:hover:text-red-200">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <!-- TAB 1: DASHBOARD -->
+            <section id="tab-dashboard" class="space-y-6">
+                <!-- Counter Cards Grid -->
+                <div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-4">
+                    <div class="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-100 dark:border-slate-700 shadow-sm relative overflow-hidden flex flex-col justify-between h-32">
+                        <div class="flex justify-between items-start">
+                            <div>
+                                <p class="text-xs text-slate-500 dark:text-slate-400 font-semibold">कुल उत्पाद</p>
+                                <h3 id="stat-total-products" class="text-2xl font-extrabold mt-1">0</h3>
+                            </div>
+                            <div class="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-900/30 text-blue-500 flex items-center justify-center text-md">
+                                <i class="fa-solid fa-box"></i>
+                            </div>
+                        </div>
+                        <span class="text-[10px] text-blue-600 dark:text-blue-400 font-medium bg-blue-50 dark:bg-blue-950/40 px-2 py-0.5 rounded-md w-max">Products</span>
+                    </div>
+
+                    <div class="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-100 dark:border-slate-700 shadow-sm relative overflow-hidden flex flex-col justify-between h-32">
+                        <div class="flex justify-between items-start">
+                            <div>
+                                <p class="text-xs text-slate-500 dark:text-slate-400 font-semibold">कुल स्टॉक</p>
+                                <h3 id="stat-total-stock" class="text-2xl font-extrabold mt-1">0</h3>
+                            </div>
+                            <div class="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-900/30 text-indigo-500 flex items-center justify-center text-md">
+                                <i class="fa-solid fa-cubes"></i>
+                            </div>
+                        </div>
+                        <span class="text-[10px] text-indigo-600 dark:text-indigo-400 font-medium bg-indigo-50 dark:bg-indigo-950/40 px-2 py-0.5 rounded-md w-max">Total Items</span>
+                    </div>
+
+                    <div class="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-100 dark:border-slate-700 shadow-sm relative overflow-hidden flex flex-col justify-between h-32">
+                        <div class="flex justify-between items-start">
+                            <div>
+                                <p class="text-xs text-slate-500 dark:text-slate-400 font-semibold">कुल बिक्री</p>
+                                <h3 id="stat-total-sales" class="text-2xl font-extrabold mt-1 text-emerald-500">₹0</h3>
+                            </div>
+                            <div class="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-900/30 text-emerald-500 flex items-center justify-center text-md">
+                                <i class="fa-solid fa-indian-rupee-sign"></i>
+                            </div>
+                        </div>
+                        <span id="stat-sales-count" class="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-md w-max">0 ट्रांजेक्शन</span>
+                    </div>
+
+                    <div class="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-100 dark:border-slate-700 shadow-sm relative overflow-hidden flex flex-col justify-between h-32">
+                        <div class="flex justify-between items-start">
+                            <div>
+                                <p class="text-xs text-slate-500 dark:text-slate-400 font-semibold">कुल शुद्ध लाभ</p>
+                                <h3 id="stat-total-profit" class="text-2xl font-extrabold mt-1 text-emerald-500">₹0</h3>
+                            </div>
+                            <div class="w-8 h-8 rounded-lg bg-teal-50 dark:bg-teal-900/30 text-teal-600 dark:text-teal-400 flex items-center justify-center text-md">
+                                <i class="fa-solid fa-hand-holding-dollar"></i>
+                            </div>
+                        </div>
+                        <span id="stat-profit-percent" class="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-md w-max">0% मार्जिन</span>
+                    </div>
+
+                    <div onclick="playTouchSound(); filterLowStock()" class="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-100 dark:border-slate-700 shadow-sm relative overflow-hidden flex flex-col justify-between h-32 cursor-pointer hover:border-amber-400 transition-all group">
+                        <div class="flex justify-between items-start">
+                            <div>
+                                <p class="text-xs text-slate-500 dark:text-slate-400 font-semibold">कम स्टॉक</p>
+                                <h3 id="stat-low-stock" class="text-2xl font-extrabold text-amber-500 dark:text-amber-400 mt-1">0</h3>
+                            </div>
+                            <div class="w-8 h-8 rounded-lg bg-amber-50 dark:bg-amber-900/30 text-amber-500 flex items-center justify-center text-md group-hover:scale-110 transition-transform">
+                                <i class="fa-solid fa-triangle-exclamation"></i>
+                            </div>
+                        </div>
+                        <span class="text-[10px] text-amber-600 dark:text-amber-400 font-medium bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded-md w-max">रीस्टॉक सूची</span>
+                    </div>
+
+                    <div onclick="playTouchSound(); filterExpiringSoon()" class="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-100 dark:border-slate-700 shadow-sm relative overflow-hidden flex flex-col justify-between h-32 cursor-pointer hover:border-red-400 transition-all group">
+                        <div class="flex justify-between items-start">
+                            <div>
+                                <p class="text-xs text-slate-500 dark:text-slate-400 font-semibold">एक्सपायरी अलर्ट</p>
+                                <h3 id="stat-expired-soon" class="text-2xl font-extrabold text-red-500 mt-1">0</h3>
+                            </div>
+                            <div class="w-8 h-8 rounded-lg bg-red-50 dark:bg-red-900/30 text-red-500 flex items-center justify-center text-md group-hover:scale-110 transition-transform">
+                                <i class="fa-solid fa-calendar-times"></i>
+                            </div>
+                        </div>
+                        <span class="text-[10px] text-red-600 dark:text-red-400 font-medium bg-red-50 dark:bg-red-950/40 px-2 py-0.5 rounded-md w-max">चेतावनी उत्पाद</span>
+                    </div>
+
+                    <div onclick="playTouchSound(); switchTab('khata')" class="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-100 dark:border-slate-700 shadow-sm relative overflow-hidden flex flex-col justify-between h-32 cursor-pointer hover:border-red-400 transition-all group">
+                        <div class="flex justify-between items-start">
+                            <div>
+                                <p class="text-xs text-slate-500 dark:text-slate-400 font-semibold">बाकी उधारी</p>
+                                <h3 id="stat-total-udhaar" class="text-2xl font-extrabold text-red-500 mt-1">₹0</h3>
+                            </div>
+                            <div class="w-8 h-8 rounded-lg bg-red-50 dark:bg-red-900/30 text-red-500 flex items-center justify-center text-md group-hover:scale-110 transition-transform">
+                                <i class="fa-solid fa-hand-holding-hand"></i>
+                            </div>
+                        </div>
+                        <span id="stat-udhaar-customers" class="text-[10px] text-red-600 dark:text-red-400 font-medium bg-red-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-md w-max">0 ग्राहक</span>
+                    </div>
+                </div>
+
+                <!-- Dashboard Quick Actions Panel -->
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <div class="bg-white dark:bg-slate-800 p-6 rounded-2xl border border-slate-100 dark:border-slate-700 shadow-sm flex flex-col justify-between">
+                        <div>
+                            <h3 class="font-bold text-base mb-4 flex items-center gap-2">
+                                <i class="fa-solid fa-bolt text-amber-500"></i> त्वरित कार्रवाई (Quick Actions)
+                            </h3>
+                            <div class="grid grid-cols-2 gap-3">
+                                <button onclick="playTouchSound(); openAddProductModal()" class="flex flex-col items-center justify-center p-3 rounded-xl bg-slate-50 dark:bg-slate-700 hover:bg-green-500 hover:text-white transition-all text-center border border-slate-100 dark:border-slate-600 group">
+                                    <i class="fa-solid fa-plus-circle text-lg mb-1.5 text-green-500 group-hover:text-white"></i>
+                                    <span class="text-xs font-semibold">नया उत्पाद जोड़ें</span>
+                                </button>
+                                <button onclick="playTouchSound(); switchTab('sales')" class="flex flex-col items-center justify-center p-3 rounded-xl bg-slate-50 dark:bg-slate-700 hover:bg-emerald-600 hover:text-white transition-all text-center border border-slate-100 dark:border-slate-600 group">
+                                    <i class="fa-solid fa-cart-plus text-lg mb-1.5 text-emerald-500 group-hover:text-white"></i>
+                                    <span class="text-xs font-semibold">बिक्री दर्ज करें</span>
+                                </button>
+                                <button onclick="playTouchSound(); switchTab('khata'); openAddKhataModal()" class="flex flex-col items-center justify-center p-3 rounded-xl bg-slate-50 dark:bg-slate-700 hover:bg-red-600 hover:text-white transition-all text-center border border-slate-100 dark:border-slate-600 group">
+                                    <i class="fa-solid fa-user-plus text-lg mb-1.5 text-red-500 group-hover:text-white"></i>
+                                    <span class="text-xs font-semibold">उधारी खाता खोलें</span>
+                                </button>
+                                <button onclick="playTouchSound(); exportDataToCSV()" class="flex flex-col items-center justify-center p-3 rounded-xl bg-slate-50 dark:bg-slate-700 hover:bg-blue-600 hover:text-white transition-all text-center border border-slate-100 dark:border-slate-600 group">
+                                    <i class="fa-solid fa-file-csv text-lg mb-1.5 text-blue-500 group-hover:text-white"></i>
+                                    <span class="text-xs font-semibold">CSV डाउनलोड</span>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="mt-6 p-3 bg-green-50 dark:bg-green-950/20 border border-green-100 dark:border-green-800/40 rounded-xl text-center text-xs text-green-700 dark:text-green-300">
+                            <i class="fa-solid fa-heart mr-1 text-red-500"></i> मेड इन इंडिया - आपकी दुकान को बनाए डिजिटल!
+                        </div>
+                    </div>
+
+                    <div class="bg-white dark:bg-slate-800 p-6 rounded-2xl border border-slate-100 dark:border-slate-700 shadow-sm lg:col-span-2 flex flex-col">
+                        <div class="flex items-center justify-between mb-4">
+                            <h3 class="font-bold text-base flex items-center gap-2">
+                                <i class="fa-solid fa-clock-rotate-left text-blue-500"></i> हाल ही की बिक्री (Recent Sales)
+                            </h3>
+                            <button onclick="playTouchSound(); switchTab('reports')" class="text-xs text-blue-600 dark:text-blue-400 font-semibold hover:underline">सभी देखें</button>
+                        </div>
+                        <div class="flex-1 overflow-x-auto">
+                            <table class="w-full text-left text-sm border-collapse">
+                                <thead>
+                                    <tr class="text-slate-400 text-xs border-b border-slate-100 dark:border-slate-700">
+                                        <th class="pb-2 font-semibold">उत्पाद / आइटम्स</th>
+                                        <th class="pb-2 font-semibold">कुल मात्रा</th>
+                                        <th class="pb-2 font-semibold text-right">कुल मूल्य (Total)</th>
+                                        <th class="pb-2 font-semibold text-right">तारीख व प्रकार</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="dashboard-recent-sales" class="divide-y divide-slate-100 dark:divide-slate-700">
+                                    <!-- Dynamic rows -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 2: PRODUCT MANAGEMENT -->
+            <section id="tab-products" class="space-y-6 hidden">
+                <div class="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-100 dark:border-slate-700 shadow-sm flex flex-col md:flex-row gap-3 items-center justify-between">
+                    <div class="relative w-full md:w-80">
+                        <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
+                            <i class="fa-solid fa-magnifying-glass text-xs"></i>
+                        </span>
+                        <input type="text" id="product-search-input" onkeyup="renderProducts()" placeholder="उत्पाद का नाम खोजें..." class="w-full pl-9 pr-4 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 focus:outline-none focus:ring-2 focus:ring-green-500 text-slate-800 dark:text-white">
+                    </div>
+                    <div class="flex flex-wrap gap-2 w-full md:w-auto items-center justify-end">
+                        <select id="product-category-filter" onchange="renderProducts()" class="py-2 px-3 text-sm rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 focus:outline-none focus:ring-2 focus:ring-green-500 text-slate-800 dark:text-white">
+                            <option value="">सभी श्रेणियाँ (All Categories)</option>
+                        </select>
+                        <button onclick="playTouchSound(); openAddProductModal()" class="w-full sm:w-auto flex items-center justify-center gap-1.5 bg-green-600 hover:bg-green-700 text-white font-semibold text-sm py-2 px-4 rounded-xl transition-all shadow-md">
+                            <i class="fa-solid fa-plus text-xs"></i> नया उत्पाद
+                        </button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4" id="products-cards-container"></div>
+                
+                <div id="products-empty-state" class="hidden text-center py-12 bg-white dark:bg-slate-800 rounded-2xl border border-dashed border-slate-200 dark:border-slate-700">
+                    <i class="fa-solid fa-clipboard-list text-5xl text-slate-300 dark:text-slate-600 mb-3"></i>
+                    <h4 class="font-bold text-slate-500 dark:text-slate-400">कोई उत्पाद नहीं मिला!</h4>
+                    <p class="text-xs text-slate-400 dark:text-slate-500 mt-1">शुरू करने के लिए ऊपर दिए गए "नया उत्पाद" बटन पर क्लिक करें।</p>
+                </div>
+            </section>
+
+            <!-- TAB 3: SALES MANAGEMENT -->
+            <section id="tab-sales" class="grid grid-cols-1 lg:grid-cols-3 gap-6 hidden">
+                <div class="bg-white dark:bg-slate-800 p-6 rounded-2xl border border-slate-100 dark:border-slate-700 shadow-sm space-y-4 h-fit lg:col-span-1">
+                    <h3 class="font-bold text-base flex items-center gap-2 text-emerald-600 dark:text-emerald-400">
+                        <i class="fa-solid fa-cart-plus"></i> नई बिक्री दर्ज करें (New Sale)
+                    </h3>
+                    
+                    <div class="space-y-3">
+                        <div class="relative">
+                            <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">उत्पाद खोजें या चुनें (Search Product) *</label>
+                            <div class="relative">
+                                <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400 pointer-events-none">
+                                    <i class="fa-solid fa-magnifying-glass text-xs"></i>
+                                </span>
+                                <input type="text" id="sales-product-search" onfocus="showSalesSearchDropdown()" oninput="filterSalesSearch()" placeholder="सामान का नाम या कैटेगरी लिखें..." class="w-full pl-9 pr-10 py-2.5 text-sm rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 focus:outline-none focus:ring-2 focus:ring-green-500 text-slate-800 dark:text-white" autocomplete="off">
+                                <button type="button" onclick="clearSalesSelection()" class="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-red-500" title="साफ करें">
+                                    <i class="fa-solid fa-circle-xmark"></i>
+                                </button>
+                            </div>
+                            <div id="sales-search-results" class="absolute z-50 left-0 right-0 mt-1 max-h-60 overflow-y-auto bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl hidden divide-y divide-slate-100 dark:divide-slate-700/50"></div>
+                            <input type="hidden" id="sales-product-select" value="">
+                        </div>
+
+                        <div id="sale-expiry-status-box" class="hidden p-3 rounded-xl border flex items-center gap-2 text-xs font-bold"></div>
+
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label id="sales-rate-label" class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">दर (Rate ₹)</label>
+                                <input type="number" id="sales-price-input" readonly class="w-full py-2 px-3 text-sm rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-100 dark:bg-slate-600 text-slate-500 dark:text-slate-300 cursor-not-allowed">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">मात्रा (Quantity)</label>
+                                <input type="number" step="0.001" id="sales-qty-input" min="0.001" value="1" class="w-full py-2 px-3 text-sm rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 focus:outline-none focus:ring-2 focus:ring-green-500 text-slate-800 dark:text-white">
+                            </div>
+                        </div>
+
+                        <div id="quick-qty-buttons-div" class="hidden space-y-2 p-3 bg-slate-50 dark:bg-slate-900 rounded-xl border border-slate-100 dark:border-slate-800">
+                            <span class="text-[11px] uppercase tracking-wider font-bold text-slate-500 dark:text-slate-400 block">
+                                <i class="fa-solid fa-scale-balanced text-green-500 mr-1 animate-pulse"></i>वजन व कीमत कैलकुलेटर (Weight & Price Helper)
+                            </span>
+                            <div class="grid grid-cols-2 gap-2 text-xs">
+                                <button type="button" onclick="setQuickQty(0.100)" class="flex justify-between items-center p-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg hover:border-green-500 hover:bg-green-50/20 transition-all font-semibold text-slate-700 dark:text-slate-200">
+                                    <span>100g (छटांक)</span><span id="label-val-100g" class="text-green-600 dark:text-green-400 font-bold">₹0.00</span>
+                                </button>
+                                <button type="button" onclick="setQuickQty(0.250)" class="flex justify-between items-center p-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg hover:border-green-500 hover:bg-green-50/20 transition-all font-semibold text-slate-700 dark:text-slate-200">
+                                    <span>250g (पाव भर)</span><span id="label-val-250g" class="text-green-600 dark:text-green-400 font-bold">₹0.00</span>
+                                </button>
+                                <button type="button" onclick="setQuickQty(0.500)" class="flex justify-between items-center p-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg hover:border-green-500 hover:bg-green-50/20 transition-all font-semibold text-slate-700 dark:text-slate-200">
+                                    <span>500g (आधा कि.)</span><span id="label-val-500g" class="text-green-600 dark:text-green-400 font-bold">₹0.00</span>
+                                </button>
+                                <button type="button" onclick="setQuickQty(1.000)" class="flex justify-between items-center p-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg hover:border-green-500 hover:bg-green-50/20 transition-all font-semibold text-slate-700 dark:text-slate-200">
+                                    <span>1 किलो (1 Kg)</span><span id="label-val-1kg" class="text-green-600 dark:text-green-400 font-bold">₹0.00</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div id="sales-available-stock-text" class="text-xs text-slate-400 font-medium"></div>
+
+                        <button id="add-to-cart-btn" type="button" onclick="addToCart()" class="w-full py-2 bg-green-500 hover:bg-green-600 text-white font-bold rounded-xl transition-all flex items-center justify-center gap-1 text-xs">
+                            <i class="fa-solid fa-plus"></i> कार्ट में जोड़ें (Add to Cart)
+                        </button>
+                    </div>
+                </div>
+
+                <div class="bg-white dark:bg-slate-800 p-6 rounded-2xl border border-slate-100 dark:border-slate-700 shadow-sm lg:col-span-2 flex flex-col justify-between space-y-4">
+                    <div>
+                        <div class="flex justify-between items-center mb-3">
+                            <h3 class="font-bold text-base flex items-center gap-2">
+                                <i class="fa-solid fa-basket-shopping text-green-500"></i> शॉपिंग कार्ट (Shopping Cart)
+                            </h3>
+                            <button onclick="clearCart()" class="text-xs text-red-500 hover:underline font-semibold">साफ़ करें</button>
+                        </div>
+
+                        <div class="overflow-x-auto max-h-64 overflow-y-auto border border-slate-100 dark:border-slate-700 rounded-xl">
+                            <table class="w-full text-left text-sm">
+                                <thead class="bg-slate-50 dark:bg-slate-700/50 text-xs text-slate-500 dark:text-slate-400">
+                                    <tr>
+                                        <th class="p-3">उत्पाद (Product)</th>
+                                        <th class="p-3">दर (Rate)</th>
+                                        <th class="p-3">मात्रा (Qty / Unit)</th>
+                                        <th class="p-3 text-right">कुल</th>
+                                        <th class="p-3 text-center">क्रिया</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="cart-items-tbody" class="divide-y divide-slate-100 dark:divide-slate-700">
+                                    <tr>
+                                        <td colspan="5" class="p-4 text-center text-slate-400 text-xs">कार्ट खाली है। कृपया बाईं ओर से उत्पाद जोड़ें।</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="border-t border-slate-100 dark:border-slate-700 pt-4 space-y-4">
+                        <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">डिस्काउंट / छूट (₹)</label>
+                                <input type="number" id="sale-discount" value="0" min="0" onkeyup="calculateCartTotals()" class="w-full py-2 px-3 text-sm rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 focus:outline-none text-slate-800 dark:text-white">
+                            </div>
+                            
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">भुगतान का प्रकार</label>
+                                <select id="sale-payment-type" onchange="toggleSaleCustomerSelection()" class="w-full py-2.5 px-3 text-sm rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 focus:outline-none text-slate-800 dark:text-white">
+                                    <option value="नकद">नकद (Cash)</option>
+                                    <option value="UPI">UPI / ऑनलाइन</option>
+                                    <option value="उधारी">उधारी (Khata / Udhaar)</option>
+                                </select>
+                            </div>
+                            
+                            <div id="sale-customer-div" class="hidden">
+                                <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">ग्राहक चुनें (Khata Holder)</label>
+                                <select id="sale-customer-select" class="w-full py-2.5 px-3 text-sm rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 focus:outline-none text-slate-800 dark:text-white"></select>
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">प्राप्त नगद (Cash Received ₹)</label>
+                                <input type="number" id="sale-cash-received" placeholder="उदा: 500" oninput="calculateChangeReturn()" class="w-full py-2 px-3 text-sm rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 focus:outline-none font-bold text-slate-800 dark:text-white">
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">वापस करें (Return)</label>
+                                <div id="sale-change-display" class="w-full py-2 px-3 text-sm font-extrabold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 rounded-xl border border-blue-200 dark:border-blue-900/50 flex items-center justify-between">
+                                    <span>₹</span><span id="sale-change-value">0.00</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="bg-slate-50 dark:bg-slate-900/50 p-4 rounded-xl flex justify-between items-center border border-slate-100 dark:border-slate-800">
+                            <div>
+                                <span class="text-xs text-slate-400 font-medium">टोटल पेएबल</span>
+                                <div class="text-2xl font-black text-slate-800 dark:text-white" id="cart-total-payable">₹0</div>
+                            </div>
+                            <div class="text-right text-xs text-slate-400 space-y-0.5">
+                                <div>आइटम्स सब-टोटल: <span id="cart-subtotal">₹0</span></div>
+                                <div>छूट: <span id="cart-discount-val">-₹0</span></div>
+                            </div>
+                        </div>
+
+                        <button onclick="playTouchSound(); checkoutCart()" class="w-full py-3 bg-green-600 hover:bg-green-700 text-white font-black rounded-xl transition-all shadow-lg shadow-green-500/20 flex items-center justify-center gap-2 text-sm">
+                            <i class="fa-solid fa-circle-check"></i> बिल जेनरेट करें और बेचें (Complete Sale)
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 4: UDHAAR KHATA MANAGEMENT -->
+            <section id="tab-khata" class="space-y-6 hidden">
+                <div class="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-100 dark:border-slate-700 shadow-sm flex flex-col md:flex-row gap-3 items-center justify-between">
+                    <div class="relative w-full md:w-80">
+                        <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
+                            <i class="fa-solid fa-magnifying-glass text-xs"></i>
+                        </span>
+                        <input type="text" id="khata-search-input" onkeyup="renderKhata()" placeholder="ग्राहक का नाम / फोन खोजें..." class="w-full pl-9 pr-4 py-2 text-sm rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 focus:outline-none text-slate-800 dark:text-white">
+                    </div>
+                    <button onclick="playTouchSound(); openAddKhataModal()" class="w-full md:w-auto flex items-center justify-center gap-1.5 bg-red-500 hover:bg-red-600 text-white font-semibold text-sm py-2 px-4 rounded-xl transition-all shadow-md">
+                        <i class="fa-solid fa-user-plus text-xs"></i> नया खाता खोलें
+                    </button>
+                </div>
+
+                <div class="bg-white dark:bg-slate-800 rounded-2xl border border-slate-100 dark:border-slate-700 shadow-sm overflow-hidden">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-sm border-collapse">
+                            <thead>
+                                <tr class="bg-slate-50 dark:bg-slate-700/50 text-slate-400 text-xs border-b border-slate-100 dark:border-slate-700">
+                                    <th class="p-4 font-semibold">ग्राहक का नाम</th>
+                                    <th class="p-4 font-semibold">मोबाइल नंबर</th>
+                                    <th class="p-4 font-semibold text-right">कुल बाकी उधारी</th>
+                                    <th class="p-4 font-semibold text-center">क्रियाएं (Actions)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="khata-tbody" class="divide-y divide-slate-100 dark:divide-slate-700"></tbody>
+                        </table>
+                    </div>
+                    <div id="khata-empty-state" class="hidden text-center py-12">
+                        <i class="fa-solid fa-book-open text-5xl text-slate-300 dark:text-slate-600 mb-3"></i>
+                        <h4 class="font-bold text-slate-500 dark:text-slate-400">कोई उधारी खाता नहीं है!</h4>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 5: REPORTS & TRANSACTION LOGS -->
+            <section id="tab-reports" class="space-y-6 hidden">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <div class="bg-white dark:bg-slate-800 p-5 rounded-2xl border border-slate-100 dark:border-slate-700 shadow-sm space-y-3 overflow-hidden">
+                        <h4 class="text-xs text-slate-400 font-bold uppercase tracking-wider">नकद बनाम ऑनलाइन पेमेंट</h4>
+                        <div class="h-4 bg-slate-100 dark:bg-slate-700 rounded-full overflow-hidden flex">
+                            <div id="chart-cash-bar" class="bg-green-500 h-full transition-all duration-500" style="width: 0%"></div>
+                            <div id="chart-upi-bar" class="bg-indigo-500 h-full transition-all duration-500" style="width: 0%"></div>
+                            <div id="chart-udhaar-bar" class="bg-red-500 h-full transition-all duration-500" style="width: 0%"></div>
+                        </div>
+                        <div class="flex flex-wrap items-center justify-between gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 font-semibold mt-2">
+                            <span class="flex items-center gap-1 whitespace-nowrap bg-green-50 dark:bg-green-950/20 px-2.5 py-1 rounded-lg border border-green-100 dark:border-green-900/30">
+                                <span class="w-2.5 h-2.5 rounded-full bg-green-500"></span>
+                                <span>नकद: <span id="rep-cash-pct" class="font-bold text-green-600 dark:text-green-400">0%</span></span>
+                            </span>
+                            <span class="flex items-center gap-1 whitespace-nowrap bg-indigo-50 dark:bg-indigo-950/20 px-2.5 py-1 rounded-lg border border-indigo-100 dark:border-indigo-900/30">
+                                <span class="w-2.5 h-2.5 rounded-full bg-indigo-500"></span>
+                                <span>UPI: <span id="rep-upi-pct" class="font-bold text-indigo-600 dark:text-indigo-400">0%</span></span>
+                            </span>
+                            <span class="flex items-center gap-1 whitespace-nowrap bg-red-50 dark:bg-red-950/20 px-2.5 py-1 rounded-lg border border-red-100 dark:border-red-900/30">
+                                <span class="w-2.5 h-2.5 rounded-full bg-red-500"></span>
+                                <span>उधारी: <span id="rep-udhaar-pct" class="font-bold text-red-600 dark:text-red-400">0%</span></span>
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="bg-white dark:bg-slate-800 p-5 rounded-2xl border border-slate-100 dark:border-slate-700 shadow-sm flex flex-col justify-between">
+                        <h4 class="text-xs text-slate-400 font-bold uppercase tracking-wider">एवरेज आर्डर वैल्यू (AOV)</h4>
+                        <div class="flex items-baseline gap-2 mt-2">
+                            <span id="rep-aov" class="text-3xl font-black text-slate-800 dark:text-white">₹0</span>
+                            <span class="text-xs text-emerald-500 font-medium"><i class="fa-solid fa-arrow-trend-up"></i> सक्रिय</span>
+                        </div>
+                        <p class="text-[10px] text-slate-400">प्रति ट्रांजेक्शन ग्राहकों द्वारा खर्च की गई औसत राशि।</p>
+                    </div>
+
+                    <div class="bg-white dark:bg-slate-800 p-5 rounded-2xl border border-slate-100 dark:border-slate-700 shadow-sm flex flex-col justify-between">
+                        <h4 class="text-xs text-slate-400 font-bold uppercase tracking-wider">कुल बचाया गया डिस्काउंट</h4>
+                        <div class="flex items-baseline gap-2 mt-2">
+                            <span id="rep-discounts" class="text-3xl font-black text-slate-800 dark:text-white">₹0</span>
+                            <span class="text-xs text-blue-500 font-medium">ग्राहकों को राहत</span>
+                        </div>
+                        <p class="text-[10px] text-slate-400">अब तक ग्राहकों को दिया गया कुल डिस्काउंट।</p>
+                    </div>
+                </div>
+
+                <div class="bg-white dark:bg-slate-800 rounded-2xl border border-slate-100 dark:border-slate-700 shadow-sm overflow-hidden">
+                    <div class="p-5 border-b border-slate-100 dark:border-slate-700 flex justify-between items-center">
+                        <h3 class="font-bold text-base flex items-center gap-2">
+                            <i class="fa-solid fa-receipt text-emerald-500"></i> ट्रांजेक्शन हिस्ट्री (Sales & Log Book)
+                        </h3>
+                        <button onclick="clearAllTransactions()" class="text-xs text-red-500 font-semibold hover:underline">हिस्ट्री डिलीट करें</button>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-sm">
+                            <thead class="bg-slate-50 dark:bg-slate-700/50 text-slate-400 text-xs border-b border-slate-100 dark:border-slate-700">
+                                <tr>
+                                    <th class="p-4 font-semibold">आईटम्स</th>
+                                    <th class="p-4 font-semibold">पेमेंट प्रकार</th>
+                                    <th class="p-4 font-semibold text-right">कुल रकम</th>
+                                    <th class="p-4 font-semibold text-right">तारीख व समय</th>
+                                    <th class="p-4 font-semibold text-center">बिल</th>
+                                </tr>
+                            </thead>
+                            <tbody id="reports-transactions-tbody" class="divide-y divide-slate-100 dark:divide-slate-700"></tbody>
+                        </table>
+                    </div>
+                    <div id="reports-empty-state" class="hidden text-center py-12">
+                        <i class="fa-solid fa-folder-open text-5xl text-slate-300 dark:text-slate-600 mb-3"></i>
+                        <h4 class="font-bold text-slate-500 dark:text-slate-400">कोई ट्रांजेक्शन हिस्ट्री नहीं है!</h4>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 6: SETTINGS, BACKUP & DEMO DATA -->
+            <section id="tab-settings" class="space-y-6 hidden">
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div class="bg-white dark:bg-slate-800 p-6 rounded-2xl border border-slate-100 dark:border-slate-700 shadow-sm space-y-4">
+                        <h3 class="font-bold text-base flex items-center gap-2 text-slate-800 dark:text-white">
+                            <i class="fa-solid fa-shop text-green-500"></i> स्टोर की जानकारी (Store Details)
+                        </h3>
+                        <div class="space-y-3">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">दुकान/स्टोर का नाम</label>
+                                <input type="text" id="settings-store-name" class="w-full py-2.5 px-3 text-sm rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 focus:outline-none text-slate-800 dark:text-white">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">पता / एड्रेस</label>
+                                <input type="text" id="settings-store-address" class="w-full py-2.5 px-3 text-sm rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 focus:outline-none text-slate-800 dark:text-white">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">मोबाइल नंबर (रसीद के लिए)</label>
+                                <input type="text" id="settings-store-mobile" class="w-full py-2.5 px-3 text-sm rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 focus:outline-none text-slate-800 dark:text-white">
+                            </div>
+                            <button onclick="saveStoreSettings()" class="w-full py-2.5 bg-green-600 hover:bg-green-700 text-white font-bold rounded-xl transition-all text-xs">
+                                स्टोर सेटिंग्स सुरक्षित करें (Save)
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="bg-white dark:bg-slate-800 p-6 rounded-2xl border border-slate-100 dark:border-slate-700 shadow-sm space-y-4">
+                        <h3 class="font-bold text-base flex items-center gap-2 text-indigo-500">
+                            <i class="fa-solid fa-user-lock"></i> लॉगिन आईडी और पासवर्ड बदलें
+                        </h3>
+                        <p class="text-xs text-slate-400">सुरक्षा बनाए रखने के लिए समय-समय पर अपना यूजरनेम या पासवर्ड बदलते रहें।</p>
+                        <form onsubmit="handleUpdateOwnCredentials(event)" class="space-y-3">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">आपका नया यूजरनेम *</label>
+                                <input type="text" id="sec-new-username" required class="w-full py-2 px-3 text-sm rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 focus:outline-none text-slate-800 dark:text-white">
+                            </div>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">नया पासवर्ड *</label>
+                                    <input type="password" id="sec-new-password" required placeholder="कम से कम 4 अक्षर" class="w-full py-2 px-3 text-sm rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 focus:outline-none text-slate-800 dark:text-white">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">पुराना पासवर्ड *</label>
+                                    <input type="password" id="sec-old-password" required placeholder="सत्यापन के लिए..." class="w-full py-2 px-3 text-sm rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 focus:outline-none text-slate-800 dark:text-white">
+                                </div>
+                            </div>
+                            <button type="submit" class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl transition-all text-xs flex items-center justify-center gap-1.5 shadow-md">
+                                <i class="fa-solid fa-shield-halved"></i> क्रेडेंशियल अपडेट करें
+                            </button>
+                        </form>
+                    </div>
+
+                    <div class="bg-white dark:bg-slate-800 p-6 rounded-2xl border border-slate-100 dark:border-slate-700 shadow-sm space-y-4 lg:col-span-2">
+                        <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-700 pb-3">
+                            <h3 class="font-bold text-base flex items-center gap-2 text-emerald-500">
+                                <i class="fa-solid fa-users-gear"></i> मल्टीपल लॉगिन यूजर प्रबंधन
+                            </h3>
+                        </div>
+                        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                            <form id="add-user-form" onsubmit="handleCreateNewUser(event)" class="space-y-3 bg-slate-50 dark:bg-slate-900/30 border border-slate-100 dark:border-slate-800 p-4 rounded-2xl h-fit">
+                                <h4 class="font-bold text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2"><i class="fa-solid fa-user-plus mr-1"></i> नया स्टाफ जोड़ें</h4>
+                                <div>
+                                    <label class="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-1">पूरा नाम</label>
+                                    <input type="text" id="new-usr-name" required class="w-full py-2 px-3 text-xs rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 focus:outline-none text-slate-800 dark:text-white">
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-1">यूजरनेम</label>
+                                    <input type="text" id="new-usr-username" required class="w-full py-2 px-3 text-xs rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 focus:outline-none text-slate-800 dark:text-white">
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-1">पासवर्ड</label>
+                                    <input type="password" id="new-usr-password" required class="w-full py-2 px-3 text-xs rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 focus:outline-none text-slate-800 dark:text-white">
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-1">रोल</label>
+                                    <select id="new-usr-role" required class="w-full py-2 px-3 text-xs rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 focus:outline-none text-slate-800 dark:text-white">
+                                        <option value="Admin">एडमिन (Admin)</option>
+                                        <option value="Staff">स्टाफ (Staff)</option>
+                                    </select>
+                                </div>
+                                <button type="submit" class="w-full py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs transition-all mt-2">
+                                    खाता बनाएं
+                                </button>
+                            </form>
+                            
+                            <div class="lg:col-span-2 overflow-x-auto border border-slate-100 dark:border-slate-700 rounded-2xl max-h-[340px] overflow-y-auto">
+                                <table class="w-full text-left text-xs border-collapse">
+                                    <thead class="bg-slate-100 dark:bg-slate-700/50 text-slate-500 dark:text-slate-400 font-bold">
+                                        <tr>
+                                            <th class="p-3">नाम</th>
+                                            <th class="p-3">यूजरनेम</th>
+                                            <th class="p-3">रोल</th>
+                                            <th class="p-3 text-center">क्रियाएं</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="users-tbody" class="divide-y divide-slate-100 dark:divide-slate-700"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="bg-white dark:bg-slate-800 p-6 rounded-2xl border border-slate-100 dark:border-slate-700 shadow-sm space-y-4 flex flex-col justify-between lg:col-span-2">
+                        <div>
+                            <h3 class="font-bold text-base flex items-center gap-2 text-red-500">
+                                <i class="fa-solid fa-triangle-exclamation"></i> सिस्टम कंट्रोल व डेमो डेटा
+                            </h3>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">
+                            <button onclick="loadDemoData()" class="w-full py-2.5 bg-blue-100 hover:bg-blue-200 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 font-bold rounded-xl transition-all text-xs flex items-center justify-center gap-1">
+                                <i class="fa-solid fa-database"></i> डेमो डेटा लोड करें
+                            </button>
+                            <button onclick="resetAppAllData()" class="w-full py-2.5 bg-red-50 hover:bg-red-100 dark:bg-red-950/20 text-red-600 dark:text-red-400 font-bold rounded-xl transition-all text-xs flex items-center justify-center gap-1">
+                                <i class="fa-solid fa-trash-can"></i> पूरा डेटा हटाएँ और रीसेट करें
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- ================== DYNAMIC MODAL SYSTEM ================== -->
+    <div id="modal-backdrop" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-40 hidden flex items-center justify-center p-4">
+        
+        <!-- MODAL 1: ADD/EDIT PRODUCT -->
+        <div id="modal-product" class="bg-white dark:bg-slate-800 rounded-3xl border border-slate-200 dark:border-slate-700 shadow-2xl w-full max-w-md overflow-hidden transform scale-95 opacity-0 transition-all duration-300 hidden">
+            <div class="p-5 border-b border-slate-100 dark:border-slate-700 flex justify-between items-center">
+                <h3 id="product-modal-title" class="font-bold text-base text-slate-800 dark:text-white">नया उत्पाद जोड़ें</h3>
+                <button onclick="closeActiveModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            <form onsubmit="saveProduct(event)" class="p-5 space-y-4">
+                <input type="hidden" id="prod-id-input">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">उत्पाद का नाम *</label>
+                    <input type="text" id="prod-name-input" required placeholder="जैसे: आशीर्वाद आटा" class="w-full py-2 px-3 text-sm rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 focus:outline-none text-slate-800 dark:text-white">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">मापन इकाई (Unit) *</label>
+                        <select id="prod-unit-input" required class="w-full py-2 px-3 text-sm rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 focus:outline-none text-slate-800 dark:text-white">
+                            <option value="Pcs">पीस (Pcs)</option>
+                            <option value="Kg">किलोग्राम (Kg)</option>
+                            <option value="Ltr">लीटर (Ltr)</option>
+                            <option value="Gram">ग्राम (Gram)</option>
+                            <option value="Packet">पैकेट (Packet)</option>
+                            <option value="Box">बॉक्स (Box)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">श्रेणी (Category)</label>
+                        <input type="text" id="prod-category-input" placeholder="जैसे: ग्रॉसरी" class="w-full py-2 px-3 text-sm rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 focus:outline-none text-slate-800 dark:text-white">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">खरीद दर (Cost Price) *</label>
+                        <input type="number" step="0.01" id="prod-cost-input" required placeholder="₹" class="w-full py-2 px-3 text-sm rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 focus:outline-none text-slate-800 dark:text-white">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">बिक्री दर (Selling Price) *</label>
+                        <input type="number" step="0.01" id="prod-sell-input" required placeholder="₹" class="w-full py-2 px-3 text-sm rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 focus:outline-none text-slate-800 dark:text-white">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">स्टॉक मात्रा *</label>
+                        <input type="number" step="0.001" id="prod-stock-input" required class="w-full py-2 px-3 text-sm rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 focus:outline-none text-slate-800 dark:text-white">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">न्यूनतम अलर्ट *</label>
+                        <input type="number" step="0.001" id="prod-alert-input" required value="5" class="w-full py-2 px-3 text-sm rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 focus:outline-none text-slate-800 dark:text-white">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">एक्सपायरी डेट</label>
+                    <input type="date" id="prod-expiry-input" class="w-full py-2 px-3 text-sm rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 focus:outline-none text-slate-800 dark:text-white">
+                </div>
+                <button type="submit" class="w-full py-2.5 bg-green-600 hover:bg-green-700 text-white font-bold rounded-xl transition-all text-xs shadow-md">सुरक्षित करें</button>
+            </form>
+        </div>
+
+        <!-- MODAL 2: ADD KHATA -->
+        <div id="modal-khata" class="bg-white dark:bg-slate-800 rounded-3xl border border-slate-200 dark:border-slate-700 shadow-2xl w-full max-w-md overflow-hidden transform scale-95 opacity-0 transition-all duration-300 hidden">
+            <div class="p-5 border-b border-slate-100 dark:border-slate-700 flex justify-between items-center">
+                <h3 class="font-bold text-base text-slate-800 dark:text-white">नया उधारी खाता</h3>
+                <button onclick="closeActiveModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            <form onsubmit="saveKhata(event)" class="p-5 space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">ग्राहक का नाम *</label>
+                    <input type="text" id="khata-name-input" required class="w-full py-2 px-3 text-sm rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 focus:outline-none text-slate-800 dark:text-white">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">मोबाइल नंबर *</label>
+                    <input type="text" id="khata-phone-input" required class="w-full py-2 px-3 text-sm rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 focus:outline-none text-slate-800 dark:text-white">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">प्रारंभिक शेष उधारी (₹)</label>
+                    <input type="number" id="khata-balance-input" value="0" class="w-full py-2 px-3 text-sm rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 focus:outline-none text-slate-800 dark:text-white">
+                </div>
+                <button type="submit" class="w-full py-2.5 bg-red-500 hover:bg-red-600 text-white font-bold rounded-xl transition-all text-xs shadow-md">खाता बनाएं</button>
+            </form>
+        </div>
+
+        <!-- MODAL 3: INVOICE PREVIEW -->
+        <div id="modal-invoice" class="bg-white dark:bg-slate-800 rounded-3xl border border-slate-200 dark:border-slate-700 shadow-2xl w-full max-w-sm overflow-hidden transform scale-95 opacity-0 transition-all duration-300 hidden">
+            <div class="p-4 border-b border-slate-100 dark:border-slate-700 flex justify-between items-center no-print">
+                <h3 class="font-bold text-sm text-green-600 dark:text-green-400"><i class="fa-solid fa-receipt mr-1"></i> रसीद / Invoice Preview</h3>
+                <button onclick="closeActiveModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="p-6 bg-white dark:bg-slate-900/60 font-mono text-xs text-slate-800 dark:text-slate-300 space-y-2" id="invoice-bill-content">
+                <!-- Dynamically populated -->
+            </div>
+            <div class="p-4 bg-slate-50 dark:bg-slate-700/50 flex flex-col sm:flex-row gap-2 no-print">
+                <button onclick="printInvoice()" class="flex-1 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-1">
+                    <i class="fa-solid fa-print"></i> प्रिंट करें
+                </button>
+                <button onclick="shareOnWhatsApp()" class="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-1">
+                    <i class="fa-brands fa-whatsapp"></i> शेयर
+                </button>
+                <button onclick="closeActiveModal()" class="py-2.5 px-4 bg-slate-200 hover:bg-slate-300 dark:bg-slate-600 dark:hover:bg-slate-500 text-slate-800 dark:text-white font-bold rounded-xl text-xs">बंद करें</button>
+            </div>
+        </div>
+
+        <!-- MODAL 4: PAY UDHAAR MODAL -->
+        <div id="modal-pay-udhaar" class="bg-white dark:bg-slate-800 rounded-3xl border border-slate-200 dark:border-slate-700 shadow-2xl w-full max-w-md overflow-hidden transform scale-95 opacity-0 transition-all duration-300 hidden">
+            <div class="p-5 border-b border-slate-100 dark:border-slate-700 flex justify-between items-center">
+                <h3 class="font-bold text-base text-red-500">उधारी भुगतान प्राप्त करें</h3>
+                <button onclick="closeActiveModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            <form onsubmit="saveUdhaarPayment(event)" class="p-5 space-y-4">
+                <input type="hidden" id="pay-khata-id">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">ग्राहक का नाम</label>
+                    <input type="text" id="pay-khata-name" readonly class="w-full py-2 px-3 text-sm rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-100 dark:bg-slate-600 text-slate-500 dark:text-slate-300 cursor-not-allowed">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">वर्तमान कुल उधारी (₹)</label>
+                    <input type="text" id="pay-khata-current" readonly class="w-full py-2 px-3 text-sm font-bold text-red-500 rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-100 dark:bg-slate-600 cursor-not-allowed">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">प्राप्त राशि (Amount) *</label>
+                    <input type="number" id="pay-amount-input" required class="w-full py-2 px-3 text-sm rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 focus:outline-none text-slate-800 dark:text-white">
+                </div>
+                <button type="submit" class="w-full py-2.5 bg-green-600 hover:bg-green-700 text-white font-bold rounded-xl transition-all text-xs shadow-md">भुगतान जमा करें</button>
+            </form>
+        </div>
+
+        <!-- MODAL 5: CUSTOM CONFIRMATION POPUP -->
+        <div id="modal-confirm" class="bg-white dark:bg-slate-800 rounded-3xl border border-slate-200 dark:border-slate-700 shadow-2xl w-full max-w-sm overflow-hidden transform scale-95 opacity-0 transition-all duration-300 hidden">
+            <div class="p-6 text-center space-y-4">
+                <div class="w-14 h-14 rounded-full bg-red-100 dark:bg-red-950/40 text-red-500 flex items-center justify-center text-2xl mx-auto animate-pulse">
+                    <i class="fa-solid fa-triangle-exclamation"></i>
+                </div>
+                <h3 class="font-bold text-base text-slate-800 dark:text-white">क्या आप निश्चित हैं?</h3>
+                <p id="confirm-modal-message" class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">यह प्रक्रिया वापस नहीं ली जा सकती।</p>
+                <div class="flex gap-2 pt-2">
+                    <button onclick="handleCustomConfirm(false)" class="flex-1 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-800 dark:text-white rounded-xl text-xs font-bold transition-all">रद्द करें</button>
+                    <button onclick="handleCustomConfirm(true)" class="flex-1 py-2 bg-red-500 hover:bg-red-600 text-white rounded-xl text-xs font-bold transition-all">हाँ, जारी रखें</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================== JAVASCRIPT SYSTEM LOGIC ================== -->
+    <script>
+        
+        let users = JSON.parse(localStorage.getItem('sm_users')) || [
+            { id: 'user_admin', name: 'मुख्य प्रबंधक', username: 'admin', password: 'admin123', role: 'Admin' },
+            { id: 'user_staff', name: 'स्टाफ सदस्य', username: 'staff', password: 'staff123', role: 'Staff' }
+        ];
+
+        let products = JSON.parse(localStorage.getItem('sm_products')) || [];
+        let sales = JSON.parse(localStorage.getItem('sm_sales')) || [];
+        let khata = JSON.parse(localStorage.getItem('sm_khata')) || [];
+        let settings = JSON.parse(localStorage.getItem('sm_settings')) || {
+            storeName: 'Stock Master Store',
+            address: 'Main Street, India',
+            mobile: '+91 9999999999'
+        };
+
+        let cart = [];
+        let currentInvoiceRecord = null;
+        let isLoggedIn = localStorage.getItem('sm_logged_in') === 'true';
+        let currentUser = JSON.parse(localStorage.getItem('sm_current_user')) || null;
+        let confirmationCallback = null;
+
+        function updateNetworkStatus() {
+            const overlay = document.getElementById('offline-overlay');
+            const badge = document.getElementById('online-status-badge');
+            if (navigator.onLine) {
+                overlay.classList.add('hidden');
+                if(badge) {
+                    badge.innerText = "ऑनलाइन";
+                    badge.parentElement.classList.replace('bg-red-100', 'bg-green-100');
+                    badge.parentElement.classList.replace('dark:bg-red-900/30', 'dark:bg-green-900/30');
+                    badge.parentElement.classList.replace('text-red-700', 'text-green-700');
+                    badge.parentElement.classList.replace('dark:text-red-400', 'dark:text-green-400');
+                    badge.previousElementSibling.classList.replace('bg-red-500', 'bg-green-500');
+                }
+                showToast('इंटरनेट कनेक्शन वापस आ गया है!', 'success');
+            } else {
+                overlay.classList.remove('hidden');
+                if(badge) {
+                    badge.innerText = "ऑफ़लाइन";
+                    badge.parentElement.classList.replace('bg-green-100', 'bg-red-100');
+                    badge.parentElement.classList.replace('dark:bg-green-900/30', 'dark:bg-red-900/30');
+                    badge.parentElement.classList.replace('text-green-700', 'text-red-700');
+                    badge.parentElement.classList.replace('dark:text-green-400', 'dark:text-red-400');
+                    badge.previousElementSibling.classList.replace('bg-green-500', 'bg-red-500');
+                }
+            }
+        }
+
+        window.addEventListener('online', updateNetworkStatus);
+        window.addEventListener('offline', updateNetworkStatus);
+
+        window.onload = function () {
+            if (!localStorage.getItem('sm_users')) localStorage.setItem('sm_users', JSON.stringify(users));
+            const savedDark = localStorage.getItem('sm_dark_mode') === 'true';
+            if (savedDark) document.documentElement.classList.add('dark');
+            updateThemeIndicators(savedDark);
+            
+            initApp();
+            
+            // Check initial network state
+            if (!navigator.onLine) {
+                document.getElementById('offline-overlay').classList.remove('hidden');
+            }
+        };
+
+        function initApp() {
+            if (isLoggedIn && currentUser) {
+                document.getElementById('login-screen').classList.add('hidden');
+                document.getElementById('main-app-content').classList.remove('hidden');
+                document.getElementById('user-profile-name').innerText = currentUser.name;
+                document.getElementById('user-profile-role').innerText = currentUser.role === 'Admin' ? 'एडमिन (Admin)' : 'स्टाफ (Staff)';
+                const initials = currentUser.name.split(" ").map(n => n[0]).join("").toUpperCase();
+                document.getElementById('user-profile-avatar').innerText = initials.substring(0, 2);
+                const mUserName = document.getElementById('mobile-user-name');
+                if (mUserName) mUserName.innerText = currentUser.name;
+
+                checkExpiryAndStockAlerts();
+                populateCategoryFilter();
+                switchTab('dashboard');
+            } else {
+                document.getElementById('login-screen').classList.remove('hidden');
+                document.getElementById('main-app-content').classList.add('hidden');
+            }
+        }
+
+        function handleLogin(e) {
+            e.preventDefault();
+            const u = document.getElementById('login-username').value.trim().toLowerCase();
+            const p = document.getElementById('login-password').value;
+            const registeredUsers = JSON.parse(localStorage.getItem('sm_users')) || users;
+            const foundUser = registeredUsers.find(usr => usr.username.toLowerCase() === u && usr.password === p);
+
+            if (foundUser) {
+                localStorage.setItem('sm_logged_in', 'true');
+                localStorage.setItem('sm_current_user', JSON.stringify(foundUser));
+                isLoggedIn = true;
+                currentUser = foundUser;
+                showToast(`सफलतापूर्वक लॉगिन किया गया! नमस्ते ${currentUser.name}`);
+                initApp();
+            } else {
+                showToast('गलत यूजरनेम या पासवर्ड!', 'error');
+            }
+        }
+
+        function handleLogout() {
+            localStorage.removeItem('sm_logged_in');
+            localStorage.removeItem('sm_current_user');
+            isLoggedIn = false;
+            currentUser = null;
+            initApp();
+            showToast('लॉग आउट किया गया।');
+        }
+
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            let bgClass = type === 'error' ? 'bg-red-500' : (type === 'warning' ? 'bg-amber-500' : 'bg-green-500');
+            let iconClass = type === 'error' ? 'fa-circle-xmark' : (type === 'warning' ? 'fa-triangle-exclamation' : 'fa-circle-check');
+            toast.className = `flex items-center gap-3 px-4 py-3 rounded-2xl text-white shadow-xl ${bgClass} transform transition-all duration-300 opacity-0 translate-y-2`;
+            toast.innerHTML = `<i class="fa-solid ${iconClass} text-lg"></i><span class="text-xs font-semibold">${message}</span>`;
+            container.appendChild(toast);
+            setTimeout(() => toast.classList.remove('opacity-0', 'translate-y-2'), 10);
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        function toggleDarkMode() {
+            const isDark = document.documentElement.classList.toggle('dark');
+            localStorage.setItem('sm_dark_mode', isDark);
+            updateThemeIndicators(isDark);
+        }
+
+        function updateThemeIndicators(isDark) {
+            const icon = document.getElementById('theme-icon');
+            const mIcon = document.getElementById('mobile-theme-icon');
+            const text = document.getElementById('theme-text');
+            if (isDark) {
+                if (icon) icon.className = "fa-solid fa-sun text-amber-400";
+                if (mIcon) mIcon.className = "fa-solid fa-sun text-md";
+                if (text) text.innerText = "लाइट मोड चालू करें";
+            } else {
+                if (icon) icon.className = "fa-solid fa-moon text-indigo-500";
+                if (mIcon) mIcon.className = "fa-solid fa-moon text-md";
+                if (text) text.innerText = "डार्क मोड चालू करें";
+            }
+        }
+
+        function showCustomConfirm(message, onConfirm) {
+            document.getElementById('confirm-modal-message').innerText = message;
+            confirmationCallback = onConfirm;
+            openModal('modal-confirm');
+        }
+
+        function handleCustomConfirm(response) {
+            closeActiveModal();
+            if (response && confirmationCallback) confirmationCallback();
+            confirmationCallback = null;
+        }
+
+        function openModal(modalId) {
+            document.getElementById('modal-backdrop').classList.remove('hidden');
+            const modal = document.getElementById(modalId);
+            modal.classList.remove('hidden');
+            setTimeout(() => modal.classList.remove('scale-95', 'opacity-0'), 10);
+        }
+
+        function closeActiveModal() {
+            const backdrop = document.getElementById('modal-backdrop');
+            ['modal-product', 'modal-khata', 'modal-invoice', 'modal-pay-udhaar', 'modal-confirm'].forEach(m => {
+                const el = document.getElementById(m);
+                if (el && !el.classList.contains('hidden')) {
+                    el.classList.add('scale-95', 'opacity-0');
+                    setTimeout(() => el.classList.add('hidden'), 150);
+                }
+            });
+            setTimeout(() => backdrop.classList.add('hidden'), 150);
+        }
+
+        function switchTab(tabId) {
+            ['dashboard', 'products', 'sales', 'khata', 'reports', 'settings'].forEach(t => {
+                const sec = document.getElementById(`tab-${t}`);
+                if (sec) sec.classList.add('hidden');
+                const navBtn = document.getElementById(`nav-${t}`);
+                if (navBtn) navBtn.className = "w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all text-left font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700";
+                const mobBtn = document.getElementById(`m-nav-${t}`);
+                if (mobBtn) mobBtn.className = "flex flex-col items-center justify-center flex-1 py-1 text-slate-500 dark:text-slate-400 transition-colors";
+            });
+
+            const targetSec = document.getElementById(`tab-${tabId}`);
+            if (targetSec) targetSec.classList.remove('hidden');
+            const activeNav = document.getElementById(`nav-${tabId}`);
+            if (activeNav) activeNav.className = "w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all text-left font-bold bg-green-500 text-white shadow-md shadow-green-500/20";
+            const activeMob = document.getElementById(`m-nav-${tabId}`);
+            if (activeMob) activeMob.className = "flex flex-col items-center justify-center flex-1 py-1 text-green-500 transition-colors font-bold";
+
+            const titles = { dashboard: 'डैशबोर्ड (Dashboard)', products: 'उत्पाद प्रबंधन', sales: 'बिक्री दर्ज करें', khata: 'उधारी खाता', reports: 'रिपोर्ट्स', settings: 'सेटिंग्स व सुरक्षा' };
+            document.getElementById('page-title-text').innerText = titles[tabId] || 'Stock Master';
+
+            if (tabId === 'dashboard') renderDashboard();
+            else if (tabId === 'products') renderProducts();
+            else if (tabId === 'sales') initSalesForm();
+            else if (tabId === 'khata') renderKhata();
+            else if (tabId === 'reports') renderReports();
+            else if (tabId === 'settings') loadSettingsView();
+        }
+
+        function getDaysToExpiry(dateStr) {
+            if (!dateStr) return null;
+            const expiry = new Date(dateStr), today = new Date();
+            expiry.setHours(0,0,0,0); today.setHours(0,0,0,0);
+            return Math.ceil((expiry - today) / (1000 * 60 * 60 * 24));
+        }
+
+        function getExpiryStatus(dateStr) {
+            if (!dateStr) return { label: 'लागू नहीं', colorClass: 'text-slate-400', status: 'none' };
+            const days = getDaysToExpiry(dateStr);
+            if (days < 0) return { label: 'एक्सपायर!', colorClass: 'text-red-500 font-extrabold', status: 'expired' };
+            if (days <= 30) return { label: `${days} दिन शेष!`, colorClass: 'text-amber-500 font-bold', status: 'soon' };
+            return { label: `${days} दिन बचे हैं`, colorClass: 'text-green-500', status: 'safe' };
+        }
+
+        function checkExpiryAndStockAlerts() {
+            const lowStockCount = products.filter(p => parseFloat(p.stock) <= parseFloat(p.alertLimit)).length;
+            const banner = document.getElementById('low-stock-banner');
+            lowStockCount > 0 ? banner.classList.remove('hidden') : banner.classList.add('hidden');
+
+            let exp = 0, soon = 0;
+            products.forEach(p => {
+                if (p.expiryDate) {
+                    const d = getDaysToExpiry(p.expiryDate);
+                    if (d < 0) exp++; else if (d <= 30) soon++;
+                }
+            });
+            const expBanner = document.getElementById('expiry-warning-banner');
+            if (exp > 0 || soon > 0) {
+                expBanner.classList.remove('hidden');
+                document.getElementById('expiry-banner-text').innerHTML = `<span class="font-bold text-red-600">${exp} सामान एक्सपायर</span>, <span class="font-bold text-amber-600">${soon} सामान जल्द</span> एक्सपायर होने वाले हैं।`;
+            } else expBanner.classList.add('hidden');
+        }
+
+        function openAddProductModal() {
+            document.getElementById('product-modal-title').innerText = "नया उत्पाद जोड़ें";
+            ['prod-id-input', 'prod-name-input', 'prod-cost-input', 'prod-sell-input', 'prod-stock-input', 'prod-category-input', 'prod-expiry-input'].forEach(id => document.getElementById(id).value = '');
+            document.getElementById('prod-unit-input').value = "Pcs";
+            document.getElementById('prod-alert-input').value = "5";
+            openModal('modal-product');
+        }
+
+        function openEditProductModal(id) {
+            const prod = products.find(p => p.id === id);
+            if (!prod) return;
+            document.getElementById('product-modal-title').innerText = "उत्पाद एडिट करें";
+            document.getElementById('prod-id-input').value = prod.id;
+            document.getElementById('prod-name-input').value = prod.name;
+            document.getElementById('prod-unit-input').value = prod.unit || "Pcs";
+            document.getElementById('prod-cost-input').value = prod.costPrice;
+            document.getElementById('prod-sell-input').value = prod.sellPrice;
+            document.getElementById('prod-stock-input').value = prod.stock;
+            document.getElementById('prod-alert-input').value = prod.alertLimit;
+            document.getElementById('prod-category-input').value = prod.category || "";
+            document.getElementById('prod-expiry-input').value = prod.expiryDate || "";
+            openModal('modal-product');
+        }
+
+        function saveProduct(e) {
+            e.preventDefault();
+            const id = document.getElementById('prod-id-input').value;
+            const newProd = {
+                id: id || 'prod_' + Date.now(),
+                name: document.getElementById('prod-name-input').value.trim(),
+                unit: document.getElementById('prod-unit-input').value,
+                costPrice: parseFloat(document.getElementById('prod-cost-input').value) || 0,
+                sellPrice: parseFloat(document.getElementById('prod-sell-input').value) || 0,
+                stock: parseFloat(document.getElementById('prod-stock-input').value) || 0,
+                alertLimit: parseFloat(document.getElementById('prod-alert-input').value) || 5,
+                category: document.getElementById('prod-category-input').value.trim(),
+                expiryDate: document.getElementById('prod-expiry-input').value
+            };
+
+            if (id) {
+                const idx = products.findIndex(p => p.id === id);
+                if (idx !== -1) products[idx] = newProd;
+                showToast('उत्पाद अपडेट किया गया!');
+            } else {
+                products.push(newProd);
+                showToast('नया उत्पाद जोड़ा गया!');
+            }
+            localStorage.setItem('sm_products', JSON.stringify(products));
+            closeActiveModal();
+            populateCategoryFilter();
+            renderProducts();
+            checkExpiryAndStockAlerts();
+        }
+
+        function deleteProduct(id) {
+            showCustomConfirm('क्या आप वाकई इस उत्पाद को हटाना चाहते हैं?', () => {
+                products = products.filter(p => p.id !== id);
+                localStorage.setItem('sm_products', JSON.stringify(products));
+                showToast('उत्पाद हटा दिया गया।');
+                populateCategoryFilter();
+                renderProducts();
+                checkExpiryAndStockAlerts();
+            });
+        }
+
+        function populateCategoryFilter() {
+            const cats = [...new Set(products.map(p => p.category).filter(c => c))];
+            const sel = document.getElementById('product-category-filter');
+            sel.innerHTML = '<option value="">सभी श्रेणियाँ</option>' + cats.map(c => `<option value="${c}">${c}</option>`).join('');
+        }
+
+        let currProdFilter = 'all';
+        function filterLowStock() { currProdFilter = 'low_stock'; switchTab('products'); }
+        function filterExpiringSoon() { currProdFilter = 'expiring'; switchTab('products'); }
+
+        function renderProducts() {
+            const container = document.getElementById('products-cards-container');
+            const term = document.getElementById('product-search-input').value.toLowerCase();
+            const cat = document.getElementById('product-category-filter').value;
+            
+            let filtered = products.filter(p => (p.name.toLowerCase().includes(term) || (p.category||'').toLowerCase().includes(term)) && (cat === "" || p.category === cat));
+            if (currProdFilter === 'low_stock') filtered = filtered.filter(p => p.stock <= p.alertLimit);
+            if (currProdFilter === 'expiring') filtered = filtered.filter(p => p.expiryDate && getDaysToExpiry(p.expiryDate) <= 30);
+            currProdFilter = 'all';
+
+            container.innerHTML = '';
+            if (filtered.length === 0) {
+                container.classList.add('hidden');
+                document.getElementById('products-empty-state').classList.remove('hidden');
+                return;
+            }
+            container.classList.remove('hidden');
+            document.getElementById('products-empty-state').classList.add('hidden');
+
+            filtered.forEach(p => {
+                const low = p.stock <= p.alertLimit;
+                const exp = getExpiryStatus(p.expiryDate);
+                let expBadge = exp.status !== 'none' ? `<div class="mt-2 text-[10px] ${exp.colorClass} flex items-center gap-1"><i class="fa-solid fa-clock"></i> ${exp.label}</div>` : '';
+                
+                container.innerHTML += `
+                    <div class="bg-white dark:bg-slate-800 p-4 rounded-2xl border ${low ? 'border-red-300' : 'border-slate-100 dark:border-slate-700'} shadow-sm">
+                        <div class="flex justify-between items-start mb-2">
+                            <div>
+                                <h4 class="font-bold text-sm">${p.name}</h4>
+                                <span class="text-[10px] text-slate-400">${p.category || 'Uncategorized'}</span>
+                            </div>
+                            <div class="flex gap-1">
+                                <button onclick="openEditProductModal('${p.id}')" class="w-7 h-7 rounded-lg bg-blue-50 text-blue-500 hover:bg-blue-500 hover:text-white flex items-center justify-center text-xs"><i class="fa-solid fa-pen"></i></button>
+                                <button onclick="deleteProduct('${p.id}')" class="w-7 h-7 rounded-lg bg-red-50 text-red-500 hover:bg-red-500 hover:text-white flex items-center justify-center text-xs"><i class="fa-solid fa-trash"></i></button>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2 text-xs mb-2">
+                            <div class="bg-slate-50 dark:bg-slate-700/50 p-2 rounded-lg"><span class="text-slate-400 block text-[10px]">खरीद</span><span class="font-semibold">₹${p.costPrice}</span></div>
+                            <div class="bg-green-50 dark:bg-green-900/20 p-2 rounded-lg"><span class="text-green-600 block text-[10px]">बिक्री</span><span class="font-semibold text-green-700">₹${p.sellPrice}</span></div>
+                        </div>
+                        <div class="flex justify-between text-xs mt-3 pt-3 border-t border-slate-100 dark:border-slate-700">
+                            <span class="text-slate-500">स्टॉक:</span>
+                            <div class="font-bold ${low ? 'text-red-500' : ''}">${p.stock} ${p.unit} ${low ? '<span class="text-[9px] bg-red-100 text-red-600 px-1 rounded animate-pulse">Low</span>' : ''}</div>
+                        </div>
+                        ${expBadge}
+                    </div>
+                `;
+            });
+        }
+
+        function initSalesForm() {
+            clearSalesSelection();
+            renderCart();
+            document.getElementById('sale-customer-select').innerHTML = khata.map(k => `<option value="${k.id}">${k.name} (${k.phone}) - बकाया: ₹${k.balance}</option>`).join('');
+            toggleSaleCustomerSelection();
+        }
+
+        function showSalesSearchDropdown() {
+            if (document.getElementById('sales-product-search').value.trim() !== '') {
+                document.getElementById('sales-search-results').classList.remove('hidden');
+                filterSalesSearch();
+            }
+        }
+
+        function filterSalesSearch() {
+            const term = document.getElementById('sales-product-search').value.toLowerCase();
+            const res = document.getElementById('sales-search-results');
+            if (term === '') { res.classList.add('hidden'); return; }
+            
+            const filtered = products.filter(p => p.name.toLowerCase().includes(term) || (p.category||'').toLowerCase().includes(term));
+            res.innerHTML = '';
+            if (filtered.length === 0) {
+                res.innerHTML = '<div class="p-3 text-xs text-slate-400 text-center">कोई उत्पाद नहीं मिला</div>';
+            } else {
+                filtered.forEach(p => {
+                    const low = p.stock <= 0 ? 'text-red-500' : 'text-slate-600 dark:text-slate-300';
+                    res.innerHTML += `
+                        <div onclick="setSalesProduct('${p.id}')" class="p-3 hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer flex justify-between items-center transition-colors">
+                            <div>
+                                <div class="font-bold text-sm text-slate-800 dark:text-white">${p.name}</div>
+                                <div class="text-[10px] text-slate-400">₹${p.sellPrice} / ${p.unit}</div>
+                            </div>
+                            <div class="text-xs font-semibold ${low}">${p.stock} ${p.unit} उपलब्ध</div>
+                        </div>
+                    `;
+                });
+            }
+            res.classList.remove('hidden');
+        }
+
+        function setSalesProduct(id) {
+            const p = products.find(prod => prod.id === id);
+            if (!p) return;
+            document.getElementById('sales-product-select').value = p.id;
+            document.getElementById('sales-product-search').value = p.name;
+            document.getElementById('sales-search-results').classList.add('hidden');
+            document.getElementById('sales-price-input').value = p.sellPrice;
+            document.getElementById('sales-qty-input').value = 1;
+            document.getElementById('sales-available-stock-text').innerText = `उपलब्ध स्टॉक: ${p.stock} ${p.unit}`;
+            
+            const qb = document.getElementById('quick-qty-buttons-div');
+            if (p.unit === 'Kg' || p.unit === 'Gram') {
+                qb.classList.remove('hidden');
+                document.getElementById('label-val-100g').innerText = '₹' + (p.sellPrice * 0.1).toFixed(2);
+                document.getElementById('label-val-250g').innerText = '₹' + (p.sellPrice * 0.25).toFixed(2);
+                document.getElementById('label-val-500g').innerText = '₹' + (p.sellPrice * 0.5).toFixed(2);
+                document.getElementById('label-val-1kg').innerText = '₹' + (p.sellPrice * 1).toFixed(2);
+            } else qb.classList.add('hidden');
+
+            const exp = getExpiryStatus(p.expiryDate);
+            const expBox = document.getElementById('sale-expiry-status-box');
+            if(exp.status === 'expired') {
+                expBox.innerHTML = `<i class="fa-solid fa-ban"></i> यह उत्पाद एक्सपायर हो चुका है!`;
+                expBox.className = "p-3 rounded-xl border flex items-center gap-2 text-xs font-bold bg-red-100 text-red-600 border-red-300";
+                expBox.classList.remove('hidden');
+            } else {
+                expBox.classList.add('hidden');
+            }
+        }
+
+        function clearSalesSelection() {
+            document.getElementById('sales-product-select').value = '';
+            document.getElementById('sales-product-search').value = '';
+            document.getElementById('sales-price-input').value = '';
+            document.getElementById('sales-qty-input').value = 1;
+            document.getElementById('sales-search-results').classList.add('hidden');
+            document.getElementById('sales-available-stock-text').innerText = '';
+            document.getElementById('quick-qty-buttons-div').classList.add('hidden');
+            document.getElementById('sale-expiry-status-box').classList.add('hidden');
+        }
+
+        function setQuickQty(q) { document.getElementById('sales-qty-input').value = q; playTouchSound(); }
+
+        function addToCart() {
+            const id = document.getElementById('sales-product-select').value;
+            const qty = parseFloat(document.getElementById('sales-qty-input').value);
+            if (!id || !qty || qty <= 0) { showToast('कृपया सही उत्पाद और मात्रा चुनें!', 'error'); return; }
+            
+            const p = products.find(prod => prod.id === id);
+            if(p.stock < qty) { showToast('स्टॉक में पर्याप्त मात्रा नहीं है!', 'warning'); return; }
+            if(getDaysToExpiry(p.expiryDate) < 0) {
+                showCustomConfirm('यह उत्पाद एक्सपायर हो चुका है। क्या आप फिर भी इसे बेचना चाहते हैं?', () => proceedAddToCart(p, qty));
+                return;
+            }
+            proceedAddToCart(p, qty);
+        }
+
+        function proceedAddToCart(p, qty) {
+            const existing = cart.find(c => c.id === p.id);
+            if (existing) {
+                if(existing.qty + qty > p.stock) { showToast('स्टॉक सीमा पार हो गई!', 'error'); return; }
+                existing.qty += qty;
+                existing.total = existing.qty * existing.price;
+            } else {
+                cart.push({ id: p.id, name: p.name, price: p.sellPrice, unit: p.unit, qty: qty, total: p.sellPrice * qty });
+            }
+            playTouchSound();
+            clearSalesSelection();
+            renderCart();
+            showToast('कार्ट में जोड़ा गया');
+        }
+
+        function removeCartItem(id) { cart = cart.filter(c => c.id !== id); renderCart(); }
+        function clearCart() { cart = []; document.getElementById('sale-discount').value = 0; document.getElementById('sale-cash-received').value = ''; renderCart(); }
+
+        function renderCart() {
+            const tbody = document.getElementById('cart-items-tbody');
+            tbody.innerHTML = '';
+            if (cart.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="5" class="p-4 text-center text-slate-400 text-xs">कार्ट खाली है।</td></tr>';
+            } else {
+                cart.forEach(c => {
+                    tbody.innerHTML += `
+                        <tr class="border-b border-slate-50 dark:border-slate-700/50">
+                            <td class="p-3 font-semibold">${c.name}</td>
+                            <td class="p-3">₹${c.price}</td>
+                            <td class="p-3">${c.qty} ${c.unit}</td>
+                            <td class="p-3 text-right font-bold text-emerald-600 dark:text-emerald-400">₹${c.total.toFixed(2)}</td>
+                            <td class="p-3 text-center"><button onclick="removeCartItem('${c.id}')" class="text-red-500 hover:bg-red-50 p-1.5 rounded"><i class="fa-solid fa-trash"></i></button></td>
+                        </tr>`;
+                });
+            }
+            calculateCartTotals();
+        }
+
+        function calculateCartTotals() {
+            const sub = cart.reduce((sum, c) => sum + c.total, 0);
+            const disc = parseFloat(document.getElementById('sale-discount').value) || 0;
+            const pay = Math.max(0, sub - disc);
+            document.getElementById('cart-subtotal').innerText = '₹' + sub.toFixed(2);
+            document.getElementById('cart-discount-val').innerText = '-₹' + disc.toFixed(2);
+            document.getElementById('cart-total-payable').innerText = '₹' + pay.toFixed(2);
+            calculateChangeReturn();
+        }
+
+        function calculateChangeReturn() {
+            const pay = Math.max(0, cart.reduce((sum, c) => sum + c.total, 0) - (parseFloat(document.getElementById('sale-discount').value) || 0));
+            const cash = parseFloat(document.getElementById('sale-cash-received').value) || 0;
+            const change = cash > pay ? cash - pay : 0;
+            document.getElementById('sale-change-value').innerText = change.toFixed(2);
+        }
+
+        function toggleSaleCustomerSelection() {
+            const type = document.getElementById('sale-payment-type').value;
+            const div = document.getElementById('sale-customer-div');
+            type === 'उधारी' ? div.classList.remove('hidden') : div.classList.add('hidden');
+        }
+
+        function checkoutCart() {
+            if (cart.length === 0) { showToast('कार्ट खाली है!', 'error'); return; }
+            const type = document.getElementById('sale-payment-type').value;
+            let cusId = null;
+            if (type === 'उधारी') {
+                cusId = document.getElementById('sale-customer-select').value;
+                if (!cusId) { showToast('उधारी के लिए ग्राहक चुनें!', 'error'); return; }
+            }
+
+            const sub = cart.reduce((sum, c) => sum + c.total, 0);
+            const disc = parseFloat(document.getElementById('sale-discount').value) || 0;
+            const total = Math.max(0, sub - disc);
+
+            // Update Stock
+            cart.forEach(item => {
+                const p = products.find(prod => prod.id === item.id);
+                if (p) p.stock -= item.qty;
+            });
+
+            // Handle Khata
+            let cusName = 'नकद ग्राहक';
+            if (type === 'उधारी' && cusId) {
+                const k = khata.find(x => x.id === cusId);
+                if (k) { k.balance += total; cusName = k.name; }
+            }
+
+            const rec = {
+                id: 'INV_' + Date.now(),
+                date: new Date().toISOString(),
+                items: [...cart],
+                subtotal: sub,
+                discount: disc,
+                total: total,
+                paymentType: type,
+                customer: cusName,
+                soldBy: currentUser.name
+            };
+            sales.push(rec);
+
+            localStorage.setItem('sm_products', JSON.stringify(products));
+            localStorage.setItem('sm_sales', JSON.stringify(sales));
+            localStorage.setItem('sm_khata', JSON.stringify(khata));
+
+            showToast('बिक्री सफलतापूर्वक दर्ज की गई!');
+            currentInvoiceRecord = rec;
+            clearCart();
+            generateInvoicePreview(rec);
+            openModal('modal-invoice');
+            checkExpiryAndStockAlerts();
+            renderDashboard();
+        }
+
+        function generateInvoicePreview(rec) {
+            const d = new Date(rec.date).toLocaleString();
+            let html = `
+                <div class="text-center mb-4 border-b border-dashed border-slate-300 dark:border-slate-600 pb-2">
+                    <h2 class="text-lg font-black uppercase">${settings.storeName}</h2>
+                    <p>${settings.address}<br>Ph: ${settings.mobile}</p>
+                    <p class="mt-1">Date: ${d}<br>Inv: ${rec.id}</p>
+                </div>
+                <table class="w-full text-left">
+                    <tr class="border-b border-dashed border-slate-300 dark:border-slate-600"><th class="py-1">Item</th><th class="py-1">Qty</th><th class="py-1 text-right">Amt</th></tr>
+            `;
+            rec.items.forEach(i => {
+                html += `<tr><td class="py-1 max-w-[100px] truncate">${i.name}</td><td class="py-1">${i.qty}${i.unit}</td><td class="py-1 text-right">${i.total.toFixed(2)}</td></tr>`;
+            });
+            html += `
+                </table>
+                <div class="border-t border-dashed border-slate-300 dark:border-slate-600 mt-2 pt-2">
+                    <div class="flex justify-between"><span>Subtotal:</span><span>₹${rec.subtotal.toFixed(2)}</span></div>
+                    <div class="flex justify-between"><span>Discount:</span><span>-₹${rec.discount.toFixed(2)}</span></div>
+                    <div class="flex justify-between font-bold text-sm mt-1 border-t border-slate-300 dark:border-slate-600 pt-1"><span>Total (${rec.paymentType}):</span><span>₹${rec.total.toFixed(2)}</span></div>
+                </div>
+                <div class="text-center mt-4 text-[10px]">* Thank You Visit Again *</div>
+            `;
+            document.getElementById('invoice-bill-content').innerHTML = html;
+        }
+
+        function printInvoice() { window.print(); }
+        function shareOnWhatsApp() {
+            if(!currentInvoiceRecord) return;
+            const r = currentInvoiceRecord;
+            let text = `*${settings.storeName}*\nInv: ${r.id}\nDate: ${new Date(r.date).toLocaleDateString()}\n--------------------\n`;
+            r.items.forEach(i => text += `${i.name} (${i.qty}${i.unit}) - Rs.${i.total}\n`);
+            text += `--------------------\nTotal: Rs.${r.total}\nPayment: ${r.paymentType}\nThank You!`;
+            window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
+        }
+
+        function openAddKhataModal() {
+            document.getElementById('khata-name-input').value = '';
+            document.getElementById('khata-phone-input').value = '';
+            document.getElementById('khata-balance-input').value = '0';
+            openModal('modal-khata');
+        }
+
+        function saveKhata(e) {
+            e.preventDefault();
+            khata.push({
+                id: 'k_' + Date.now(),
+                name: document.getElementById('khata-name-input').value.trim(),
+                phone: document.getElementById('khata-phone-input').value.trim(),
+                balance: parseFloat(document.getElementById('khata-balance-input').value) || 0
+            });
+            localStorage.setItem('sm_khata', JSON.stringify(khata));
+            showToast('खाता सफलतापूर्वक बनाया गया!');
+            closeActiveModal();
+            renderKhata();
+            renderDashboard();
+        }
+
+        function renderKhata() {
+            const tbody = document.getElementById('khata-tbody');
+            const term = document.getElementById('khata-search-input').value.toLowerCase();
+            const filtered = khata.filter(k => k.name.toLowerCase().includes(term) || k.phone.includes(term));
+            
+            tbody.innerHTML = '';
+            if (filtered.length === 0) {
+                document.getElementById('khata-empty-state').classList.remove('hidden');
+                tbody.parentElement.classList.add('hidden');
+            } else {
+                document.getElementById('khata-empty-state').classList.add('hidden');
+                tbody.parentElement.classList.remove('hidden');
+                filtered.forEach(k => {
+                    tbody.innerHTML += `
+                        <tr class="hover:bg-slate-50 dark:hover:bg-slate-700/30 transition-colors">
+                            <td class="p-4 font-bold">${k.name}</td>
+                            <td class="p-4 text-slate-500"><i class="fa-solid fa-phone text-[10px] mr-1"></i>${k.phone}</td>
+                            <td class="p-4 text-right font-black text-red-500">₹${k.balance.toFixed(2)}</td>
+                            <td class="p-4 text-center">
+                                <button onclick="openPayUdhaarModal('${k.id}')" class="px-3 py-1 bg-green-100 text-green-700 hover:bg-green-500 hover:text-white rounded-lg text-xs font-bold transition-all shadow-sm">
+                                    जमा करें
+                                </button>
+                            </td>
+                        </tr>
+                    `;
+                });
+            }
+        }
+
+        function openPayUdhaarModal(id) {
+            const k = khata.find(x => x.id === id);
+            if (!k) return;
+            document.getElementById('pay-khata-id').value = k.id;
+            document.getElementById('pay-khata-name').value = k.name;
+            document.getElementById('pay-khata-current').value = k.balance;
+            document.getElementById('pay-amount-input').value = '';
+            openModal('modal-pay-udhaar');
+        }
+
+        function saveUdhaarPayment(e) {
+            e.preventDefault();
+            const id = document.getElementById('pay-khata-id').value;
+            const amt = parseFloat(document.getElementById('pay-amount-input').value);
+            const k = khata.find(x => x.id === id);
+            if(k && amt > 0) {
+                k.balance = Math.max(0, k.balance - amt);
+                sales.push({ id: 'REC_' + Date.now(), date: new Date().toISOString(), items: [{name: 'उधारी जमा (Udhaar Payment)', qty: 1, total: amt}], subtotal: amt, discount: 0, total: amt, paymentType: 'उधारी जमा', customer: k.name, soldBy: currentUser.name });
+                localStorage.setItem('sm_khata', JSON.stringify(khata));
+                localStorage.setItem('sm_sales', JSON.stringify(sales));
+                showToast(`₹${amt} सफलतापूर्वक जमा किये गए!`);
+                closeActiveModal();
+                renderKhata();
+                renderDashboard();
+            }
+        }
+
+        function renderDashboard() {
+            document.getElementById('stat-total-products').innerText = products.length;
+            document.getElementById('stat-total-stock').innerText = products.reduce((s, p) => s + parseFloat(p.stock), 0).toFixed(1);
+            const tSales = sales.reduce((s, r) => s + (r.paymentType !== 'उधारी जमा' ? r.total : 0), 0);
+            document.getElementById('stat-total-sales').innerText = '₹' + tSales.toFixed(2);
+            document.getElementById('stat-sales-count').innerText = `${sales.length} ट्रांजेक्शन`;
+            document.getElementById('stat-low-stock').innerText = products.filter(p => p.stock <= p.alertLimit).length;
+            document.getElementById('stat-expired-soon').innerText = products.filter(p => p.expiryDate && getDaysToExpiry(p.expiryDate) <= 30).length;
+            document.getElementById('stat-total-udhaar').innerText = '₹' + khata.reduce((s, k) => s + k.balance, 0).toFixed(2);
+            document.getElementById('stat-udhaar-customers').innerText = `${khata.length} ग्राहक`;
+
+            let profit = 0;
+            sales.forEach(s => {
+                if(s.paymentType !== 'उधारी जमा') {
+                    s.items.forEach(i => {
+                        const p = products.find(x => x.id === i.id);
+                        if(p) profit += (i.price - p.costPrice) * i.qty;
+                    });
+                }
+            });
+            document.getElementById('stat-total-profit').innerText = '₹' + profit.toFixed(2);
+            document.getElementById('stat-profit-percent').innerText = (tSales > 0 ? (profit/tSales)*100 : 0).toFixed(1) + '% मार्जिन';
+
+            const tb = document.getElementById('dashboard-recent-sales');
+            const rec = sales.slice(-5).reverse();
+            tb.innerHTML = rec.length ? rec.map(s => `
+                <tr class="border-b border-slate-50 dark:border-slate-700/50">
+                    <td class="py-2.5 truncate max-w-[120px] font-medium" title="${s.items.map(i=>i.name).join(',')}">${s.items.map(i=>i.name).join(', ').substring(0, 20)}</td>
+                    <td class="py-2.5">${s.items.reduce((a,i)=>a+parseFloat(i.qty),0).toFixed(1)}</td>
+                    <td class="py-2.5 text-right font-bold text-emerald-500">₹${s.total.toFixed(2)}</td>
+                    <td class="py-2.5 text-right text-[10px] text-slate-400">${new Date(s.date).toLocaleDateString()}<br><span class="font-semibold text-slate-500">${s.paymentType}</span></td>
+                </tr>`).join('') : '<tr><td colspan="4" class="text-center py-4 text-slate-400">कोई डेटा नहीं</td></tr>';
+        }
+
+        function renderReports() {
+            const tSales = sales.length;
+            let cash=0, upi=0, udhaar=0, disc=0, totalAmt=0;
+            sales.forEach(s => {
+                if(s.paymentType === 'नकद') cash++;
+                else if(s.paymentType === 'UPI') upi++;
+                else if(s.paymentType === 'उधारी') udhaar++;
+                disc += s.discount || 0;
+                if(s.paymentType !== 'उधारी जमा') totalAmt += s.total;
+            });
+            const validS = sales.filter(s=>s.paymentType !== 'उधारी जमा').length;
+            
+            document.getElementById('chart-cash-bar').style.width = tSales ? `${(cash/tSales)*100}%` : '0%';
+            document.getElementById('chart-upi-bar').style.width = tSales ? `${(upi/tSales)*100}%` : '0%';
+            document.getElementById('chart-udhaar-bar').style.width = tSales ? `${(udhaar/tSales)*100}%` : '0%';
+            
+            document.getElementById('rep-cash-pct').innerText = tSales ? Math.round((cash/tSales)*100)+'%' : '0%';
+            document.getElementById('rep-upi-pct').innerText = tSales ? Math.round((upi/tSales)*100)+'%' : '0%';
+            document.getElementById('rep-udhaar-pct').innerText = tSales ? Math.round((udhaar/tSales)*100)+'%' : '0%';
+            
+            document.getElementById('rep-aov').innerText = '₹' + (validS ? (totalAmt/validS).toFixed(0) : '0');
+            document.getElementById('rep-discounts').innerText = '₹' + disc.toFixed(0);
+
+            const tb = document.getElementById('reports-transactions-tbody');
+            if(!sales.length) {
+                document.getElementById('reports-empty-state').classList.remove('hidden');
+                tb.parentElement.classList.add('hidden');
+            } else {
+                document.getElementById('reports-empty-state').classList.add('hidden');
+                tb.parentElement.classList.remove('hidden');
+                tb.innerHTML = sales.slice().reverse().map(s => {
+                    let badge = s.paymentType==='नकद'?'bg-green-100 text-green-700':(s.paymentType==='UPI'?'bg-indigo-100 text-indigo-700':(s.paymentType==='उधारी जमा'?'bg-blue-100 text-blue-700':'bg-red-100 text-red-700'));
+                    return `
+                    <tr class="hover:bg-slate-50 dark:hover:bg-slate-700/30">
+                        <td class="p-4 font-medium text-xs max-w-[150px] truncate" title="${s.items.map(i=>i.name).join(',')}">${s.items.map(i=>i.name).join(', ')}</td>
+                        <td class="p-4"><span class="px-2 py-1 rounded text-[10px] font-bold ${badge}">${s.paymentType}</span></td>
+                        <td class="p-4 text-right font-bold">₹${s.total.toFixed(2)}</td>
+                        <td class="p-4 text-right text-[10px] text-slate-400">${new Date(s.date).toLocaleString()}<br>${s.soldBy}</td>
+                        <td class="p-4 text-center">
+                            <button onclick='currentInvoiceRecord=${JSON.stringify(s)}; generateInvoicePreview(currentInvoiceRecord); openModal("modal-invoice")' class="text-blue-500 hover:bg-blue-50 p-2 rounded-lg transition-colors"><i class="fa-solid fa-file-invoice"></i></button>
+                        </td>
+                    </tr>`;
+                }).join('');
+            }
+        }
+
+        function clearAllTransactions() {
+            if(currentUser.role !== 'Admin') { showToast('केवल एडमिन हिस्ट्री डिलीट कर सकता है!', 'error'); return; }
+            showCustomConfirm('क्या आप सारी ट्रांजेक्शन हिस्ट्री हमेशा के लिए हटाना चाहते हैं?', () => {
+                sales = []; localStorage.setItem('sm_sales', JSON.stringify([])); showToast('हिस्ट्री साफ कर दी गई'); renderReports(); renderDashboard();
+            });
+        }
+
+        function loadSettingsView() {
+            document.getElementById('settings-store-name').value = settings.storeName;
+            document.getElementById('settings-store-address').value = settings.address;
+            document.getElementById('settings-store-mobile').value = settings.mobile;
+            renderUsers();
+        }
+
+        function saveStoreSettings() {
+            if(currentUser.role !== 'Admin') { showToast('केवल एडमिन सेटिंग्स बदल सकता है!', 'error'); return; }
+            settings = {
+                storeName: document.getElementById('settings-store-name').value,
+                address: document.getElementById('settings-store-address').value,
+                mobile: document.getElementById('settings-store-mobile').value
+            };
+            localStorage.setItem('sm_settings', JSON.stringify(settings));
+            showToast('स्टोर सेटिंग्स सेव हो गईं!');
+        }
+
+        function handleUpdateOwnCredentials(e) {
+            e.preventDefault();
+            const nUser = document.getElementById('sec-new-username').value;
+            const nPass = document.getElementById('sec-new-password').value;
+            const oPass = document.getElementById('sec-old-password').value;
+            
+            if(currentUser.password !== oPass) { showToast('पुराना पासवर्ड गलत है!', 'error'); return; }
+            if(nPass.length < 4) { showToast('पासवर्ड कम से कम 4 अक्षरों का होना चाहिए', 'warning'); return; }
+            
+            const idx = users.findIndex(u => u.id === currentUser.id);
+            if(idx !== -1) {
+                users[idx].username = nUser; users[idx].password = nPass;
+                currentUser = users[idx];
+                localStorage.setItem('sm_users', JSON.stringify(users));
+                localStorage.setItem('sm_current_user', JSON.stringify(currentUser));
+                showToast('क्रेडेंशियल अपडेट हो गए!');
+                document.getElementById('sec-old-password').value = '';
+                document.getElementById('sec-new-password').value = '';
+            }
+        }
+
+        function handleCreateNewUser(e) {
+            e.preventDefault();
+            if(currentUser.role !== 'Admin') { showToast('केवल एडमिन नया यूजर बना सकता है!', 'error'); return; }
+            const u = document.getElementById('new-usr-username').value;
+            if(users.find(x => x.username === u)) { showToast('यह यूजरनेम पहले से मौजूद है!', 'error'); return; }
+            
+            users.push({
+                id: 'usr_' + Date.now(),
+                name: document.getElementById('new-usr-name').value,
+                username: u,
+                password: document.getElementById('new-usr-password').value,
+                role: document.getElementById('new-usr-role').value
+            });
+            localStorage.setItem('sm_users', JSON.stringify(users));
+            showToast('नया यूजर बन गया!');
+            e.target.reset();
+            renderUsers();
+        }
+
+        function deleteUser(id) {
+            if(currentUser.role !== 'Admin') { showToast('एक्सेस नहीं है!', 'error'); return; }
+            if(id === currentUser.id) { showToast('खुद का खाता डिलीट नहीं कर सकते!', 'error'); return; }
+            showCustomConfirm('यूजर को डिलीट करें?', () => {
+                users = users.filter(u => u.id !== id);
+                localStorage.setItem('sm_users', JSON.stringify(users));
+                showToast('यूजर डिलीट हो गया!'); renderUsers();
+            });
+        }
+
+        function renderUsers() {
+            document.getElementById('users-tbody').innerHTML = users.map(u => `
+                <tr class="border-b border-slate-50 dark:border-slate-700/50 hover:bg-slate-50 dark:hover:bg-slate-700/30">
+                    <td class="p-3 font-semibold">${u.name}</td><td class="p-3">${u.username}</td>
+                    <td class="p-3"><span class="px-2 py-0.5 rounded text-[10px] ${u.role==='Admin'?'bg-red-100 text-red-600':'bg-blue-100 text-blue-600'}">${u.role}</span></td>
+                    <td class="p-3 text-center">${u.id !== currentUser.id ? `<button onclick="deleteUser('${u.id}')" class="text-red-500 hover:bg-red-50 p-1.5 rounded"><i class="fa-solid fa-trash"></i></button>` : '-'}</td>
+                </tr>
+            `).join('');
+        }
+
+        function loadDemoData() {
+            if(currentUser.role !== 'Admin') { showToast('एक्सेस नहीं है!', 'error'); return; }
+            showCustomConfirm('यह मौजूदा डेटा को हटाकर डेमो डेटा लोड करेगा, जारी रखें?', () => {
+                products = [
+                    { id: 'p1', name: 'आशीर्वाद आटा', category: 'ग्रॉसरी', costPrice: 40, sellPrice: 45, stock: 50, alertLimit: 5, unit: 'Kg', expiryDate: '2026-12-31' },
+                    { id: 'p2', name: 'अमूल दूध', category: 'डेयरी', costPrice: 60, sellPrice: 64, stock: 2, alertLimit: 10, unit: 'Ltr', expiryDate: '2023-01-01' }, // expired test
+                    { id: 'p3', name: 'मैगी 10rs', category: 'स्नैक्स', costPrice: 8, sellPrice: 10, stock: 100, alertLimit: 20, unit: 'Pcs', expiryDate: new Date(Date.now()+10*86400000).toISOString().split('T')[0] } // soon test
+                ];
+                khata = [{ id: 'k1', name: 'रमेश कुमार', phone: '9876543210', balance: 500 }];
+                sales = [];
+                localStorage.setItem('sm_products', JSON.stringify(products)); localStorage.setItem('sm_khata', JSON.stringify(khata)); localStorage.setItem('sm_sales', JSON.stringify([]));
+                showToast('डेमो डेटा लोड हो गया!'); window.location.reload();
+            });
+        }
+
+        function resetAppAllData() {
+            if(currentUser.role !== 'Admin') { showToast('एक्सेस नहीं है!', 'error'); return; }
+            showCustomConfirm('चेतावनी: दुकान का पूरा डेटा हमेशा के लिए डिलीट हो जाएगा!', () => {
+                products=[]; sales=[]; khata=[];
+                localStorage.setItem('sm_products', '[]'); localStorage.setItem('sm_sales', '[]'); localStorage.setItem('sm_khata', '[]');
+                showToast('सारा डेटा रीसेट हो गया!'); window.location.reload();
+            });
+        }
+
+        function exportDataToCSV() {
+            let csv = "ID,Name,Category,Cost Price,Sell Price,Stock,Unit\n";
+            products.forEach(p => { csv += `${p.id},${p.name},${p.category},${p.costPrice},${p.sellPrice},${p.stock},${p.unit}\n`; });
+            const blob = new Blob([csv], { type: 'text/csv' });
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a'); a.href = url; a.download = 'stock_master_backup.csv'; a.click();
+            showToast('CSV डाउनलोड हो गई!');
+        }
+
+    </script>
+</body>
+</html>
